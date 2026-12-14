@@ -1,92 +1,57 @@
 import type { Metadata } from "next";
-import { ButtonLink, Container, Eyebrow, Heading, Lead, Section } from "@/components/marketing/ui";
-import { catalogue, groupNames, type AppGroup } from "@/config/catalogue";
+import { BookOpen, ClipboardList, FolderLock, Headphones, MessagesSquare, Settings2, ShieldCheck, Smartphone, UsersRound } from "lucide-react";
+import { Container, DemoBanner, Eyebrow, PageIntro } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
   title: "Platform",
-  description: "Vardren modules: incidents, the daily occurrence book, officer notebooks, intelligence, communications and administration.",
+  description: "Explore Vardren’s mobile and desktop tools for incident recording, team communications, evidence and operational administration.",
 };
 
-const groupBlurbs: Partial<Record<AppGroup, string>> = {
-  core: "The everyday record: notebook entries, incidents, the daily occurrence book and chat.",
-  intel: "Graded intelligence reports, alerts and briefings with approval and review dates.",
-};
+const workspaces = [
+  { id: "frontline", icon: Smartphone, title: "Vardren Mobile", detail: "For officers on site", description: "Record incidents, keep a digital pocket notebook and access site conversations from the same device." },
+  { id: "control", icon: Headphones, title: "Desktop portal", detail: "For supervisors and control", description: "Work through the incident timeline, review intelligence and coordinate the team across sites." },
+  { id: "administration", icon: Settings2, title: "Administration", detail: "For organisation administrators", description: "Set up sites, manage members and permissions, and configure approval and retention rules." },
+];
 
-const order: AppGroup[] = ["core", "intel"];
+const modules = [
+  { id: "incidents", icon: ClipboardList, title: "Incidents", description: "Record events with priorities, updates, evidence and a linked conversation." },
+  { id: "notebook", icon: BookOpen, title: "Occurrence book and notebook", description: "Keep a site log and an officer’s own notes. Add corrections and amendments alongside the original." },
+  { id: "communications", icon: MessagesSquare, title: "Team communications", description: "Use direct, group, site and incident channels, with priority messages and file sharing." },
+  { id: "evidence", icon: FolderLock, title: "Evidence", description: "Store files privately and control sharing with revocable links for approved recipients." },
+  { id: "intelligence", icon: ShieldCheck, title: "Intelligence", description: "Grade information, record approvals, share briefings and review reports when due." },
+  { id: "workforce", icon: UsersRound, title: "Workforce", description: "Manage employee records and build rosters in the desktop workspace." },
+];
 
 export default function PlatformPage() {
-  return (
-    <>
-      <section className="bg-(--vardren-midnight-navy) py-20 sm:py-24">
-        <Container>
-          <Eyebrow tone="dark">Platform</Eyebrow>
-          <Heading as="h1" tone="dark" className="mt-4 max-w-3xl">One platform for the whole operation.</Heading>
-          <Lead tone="dark" className="mt-5 max-w-2xl">Officers use Vardren Mobile, supervisors and control use the desktop portal, and administrators configure the rest. They all read and write the same record, so what an officer saves is what control and supervisors see.</Lead>
-        </Container>
-      </section>
-
-      <Section>
-        <div className="grid gap-8 md:grid-cols-3">
-          {[
-            ["Vardren Mobile", "The officer’s workspace on their own device: a notebook, incident reporting, the occurrence book and chat, with an emergency alert always within reach."],
-            ["Desktop portal", "Incidents, the occurrence book, intelligence approvals and chat for supervisors and control rooms."],
-            ["Vardren Admin", "Organisation set-up for your administrators: sites, members, roles, retention, integrations and approval rules."],
-          ].map(([name, body]) => (
-            <div key={name} className="rounded-2xl border border-slate-200 bg-(--vardren-cloud-grey) p-6">
-              <h2 className="text-xl font-semibold text-(--vardren-midnight-navy)">{name}</h2>
-              <p className="mt-2 leading-relaxed text-slate-600">{body}</p>
-            </div>
-          ))}
+  return <>
+    <PageIntro label="Platform" title="One workspace for the whole operation.">
+      <p>Officers, control rooms and managers work from the same operational record. Each role gets the tools it needs.</p>
+    </PageIntro>
+    <section className="marketing-section">
+      <Container>
+        <div className="marketing-section-heading"><div><Eyebrow>Workspaces</Eyebrow><h2>Start with how your team works.</h2></div></div>
+        <div className="marketing-card-grid">
+          {workspaces.map(({ id, icon: Icon, title, detail, description }) => <article key={id} id={id} className="marketing-card">
+            <span className="marketing-card-icon"><Icon size={23} aria-hidden /></span>
+            <h3>{title}</h3><p className="marketing-card-detail">{detail}</p><p>{description}</p>
+          </article>)}
         </div>
-      </Section>
-
-      <Section tone="grey">
-        <div className="max-w-2xl">
-          <Eyebrow>Modules</Eyebrow>
-          <Heading className="mt-3">Switch on what you use. Hide what you don’t.</Heading>
-          <Lead className="mt-4">Your administrators decide which modules are available and who can use them. Every module below is part of the platform.</Lead>
+      </Container>
+    </section>
+    <section className="marketing-section marketing-section--tint">
+      <Container>
+        <div className="marketing-section-heading">
+          <div><Eyebrow>Capabilities</Eyebrow><h2>From the first report to the final review.</h2></div>
+          <p>Use the tools your operation needs, with access based on a person’s role and site assignments.</p>
         </div>
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
-          {order.map((group) => {
-            const apps = catalogue.filter((app) => app.group === group);
-            return (
-              <section key={group} aria-labelledby={`group-${group}`} className="rounded-2xl border border-slate-200 bg-white p-6">
-                <h3 id={`group-${group}`} className="text-lg font-semibold text-(--vardren-midnight-navy)">{groupNames[group]}</h3>
-                <p className="mt-1 text-[15px] leading-relaxed text-slate-600">{groupBlurbs[group] ?? ""}</p>
-                <ul className="mt-5 grid gap-2 sm:grid-cols-2">
-                  {apps.map(({ id, name, Icon }) => (
-                    <li key={id} className="flex items-center gap-2.5 text-[15px] text-slate-700">
-                      <Icon className="size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{name}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+        <div className="marketing-card-grid">
+          {modules.map(({ id, icon: Icon, title, description }) => <article key={id} id={id} className="marketing-card">
+            <span className="marketing-card-icon"><Icon size={23} aria-hidden /></span>
+            <h3>{title}</h3><p>{description}</p>
+          </article>)}
         </div>
-      </Section>
-
-      <Section>
-        <div className="grid gap-10 lg:grid-cols-3">
-          {[
-            ["Roles that match your structure", "Security officers, supervisors, control room operators and administrators each get the tools and permissions their job needs, and your administrators can adjust them."],
-            ["Approvals you control", "Choose which roles can approve incidents and intelligence, and who can send broadcasts and check-in requests."],
-            ["Connect your other systems", "Store integration credentials securely for rostering and other tools, and preview a roster before you rely on it."],
-          ].map(([title, body]) => (
-            <div key={title}>
-              <h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{body}</p>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <section className="bg-(--vardren-midnight-navy)">
-        <Container className="flex flex-col items-start justify-between gap-6 py-14 md:flex-row md:items-center">
-          <h2 className="max-w-xl font-brand text-3xl font-extrabold tracking-tight text-white">Want to see it working with your sites and roles?</h2>
-          <ButtonLink href="/contact" arrow>Request a demo</ButtonLink>
-        </Container>
-      </section>
-    </>
-  );
+      </Container>
+    </section>
+    <DemoBanner title="Take a look at your workflow in Vardren.">We can walk through how your team would handle incidents, site records and reviews.</DemoBanner>
+  </>;
 }

@@ -1,61 +1,48 @@
 import type { Metadata } from "next";
-import { ClipboardList, FolderLock, KeyRound, Lock, ScrollText, ShieldCheck, UsersRound, WifiOff } from "lucide-react";
-import { ButtonLink, Container, Eyebrow, Heading, Lead, Section } from "@/components/marketing/ui";
+import { Check, FolderLock, KeyRound, Lock, ScrollText, UsersRound, WifiOff } from "lucide-react";
+import { Container, DemoBanner, Eyebrow, PageIntro } from "@/components/marketing/ui";
 
 export const metadata: Metadata = {
   title: "Security",
-  description: "How Vardren protects security operations data: authentication, access control, communications integrity, audit history and retention.",
+  description: "Learn about Vardren’s account security, site permissions, private evidence storage, audit history and encrypted offline records.",
 };
 
-const areas = [
-  { icon: KeyRound, title: "Authentication", points: ["Salted password hashing and HTTP-only session cookies", "Authenticator-app two-factor verification, which administrators can require", "Sessions with an absolute eight-hour lifetime by default", "Saved recovery codes. Using one signs out every session and resets the authenticator", "Rate limits on sign-in, sign-up and recovery"] },
-  { icon: UsersRound, title: "Access control", points: ["Permissions by role, adjustable by your administrators", "People only see the sites they are assigned to", "Restricted intelligence limited to supervisors", "Approval workflows for incidents and intelligence", "Review and sign out of devices and sessions from the admin area"] },
-  { icon: FolderLock, title: "Communications integrity", points: ["Sent messages cannot be deleted; edits and withdrawals keep the original on record", "Acknowledgements are recorded with the person and the time", "Client pages use private, expiring links that supervisors can revoke at any time", "Shared files are stored privately and opened through short-lived links", "Previews and downloads of shared files are written to the audit history", "Restricted channels are limited to supervisors and control"] },
-  { icon: ScrollText, title: "Audit and retention", points: ["Audit history for sensitive actions and administrative changes", "Finalised notebook entries are locked, and amendments are recorded alongside the original", "Retention review on a schedule you set. Nothing is deleted automatically"] },
-  { icon: Lock, title: "Data protection", points: ["Application data held in a private database and storage, accessed only through the Vardren server", "Integration credentials encrypted before they are stored", "The browser never receives database credentials", "Database access for public roles is removed from application tables"] },
-  { icon: WifiOff, title: "Working offline", points: ["Pending records are encrypted on the device with non-extractable keys", "Records are scoped to the person’s account and organisation", "Conflicts are shown and resolved by a person, not overwritten", "Clearing browser data also clears unsent records, so sync promptly"] },
+const controls = [
+  { icon: KeyRound, title: "Account security", points: ["Authenticator-app two-step sign-in.", "HTTP-only session cookies and an eight-hour absolute session limit by default.", "Recovery codes and the ability to sign out other devices."] },
+  { icon: UsersRound, title: "Site and role permissions", points: ["Access assigned to roles and sites.", "Approval permissions for sensitive workflows.", "Restricted channels and intelligence views."] },
+  { icon: FolderLock, title: "Private file sharing", points: ["Files stored privately and opened through short-lived links.", "Revocable sharing links for external recipients.", "Audit entries for sensitive file access."] },
+  { icon: ScrollText, title: "Audit and retention", points: ["Audit history for sensitive and administrative actions.", "Finalised notebook entries are locked, with amendments kept alongside the original.", "Scheduled retention reviews. Chat deletion requires an explicit company setting."] },
+  { icon: Lock, title: "Data and credentials", points: ["Application records and files are stored in a private backend.", "Integration credentials are encrypted before storage.", "The browser only receives credentials scoped to its permitted operations."] },
+  { icon: WifiOff, title: "Offline records", points: ["Pending records are encrypted on the device and scoped to the account and organisation.", "Updates sync after connectivity returns.", "A person reviews conflicting edits before resolving them."] },
 ];
 
 export default function SecurityPage() {
-  return (
-    <>
-      <section className="bg-(--vardren-midnight-navy) py-20 sm:py-24">
-        <Container>
-          <Eyebrow tone="dark">Security</Eyebrow>
-          <Heading as="h1" tone="dark" className="mt-4 max-w-3xl">Built for records that matter.</Heading>
-          <Lead tone="dark" className="mt-5 max-w-2xl">Security companies hold sensitive information about people, incidents and intelligence. Vardren is designed so that your organisation controls who can reach it, and every important action leaves a trace.</Lead>
-        </Container>
-      </section>
-
-      <Section>
-        <div className="grid gap-6 md:grid-cols-2">
-          {areas.map(({ icon: Icon, title, points }) => (
-            <section key={title} className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="flex size-10 items-center justify-center rounded-xl bg-(--blue-50) text-(--vardren-signal-blue)"><Icon className="size-5" aria-hidden /></span>
-                <h2 className="text-xl font-semibold text-(--vardren-midnight-navy)">{title}</h2>
-              </div>
-              <ul className="mt-5 grid gap-3">
-                {points.map((point) => (
-                  <li key={point} className="flex gap-3 text-[15px] leading-relaxed text-slate-700"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{point}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
+  return <>
+    <PageIntro label="Security" title="Protect the records your team relies on.">
+      <p>Manage who can access sensitive information, keep a trace of important actions and control how you share evidence.</p>
+    </PageIntro>
+    <section className="marketing-section">
+      <Container>
+        <div className="marketing-section-heading"><div><Eyebrow>Security controls</Eyebrow><h2>Know how your records are protected.</h2></div></div>
+        <div className="marketing-card-grid marketing-card-grid--two">
+          {controls.map(({ icon: Icon, title, points }) => <article key={title} className="marketing-card">
+            <span className="marketing-card-icon"><Icon size={23} aria-hidden /></span>
+            <h3>{title}</h3>
+            <ul className="marketing-checklist">{points.map((point) => <li key={point}><Check size={17} aria-hidden />{point}</li>)}</ul>
+          </article>)}
         </div>
-      </Section>
-
-      <Section tone="grey">
-        <div className="max-w-3xl">
-          <div className="flex items-center gap-3"><ClipboardList className="size-6 text-(--vardren-signal-blue)" aria-hidden /><Eyebrow>Good to know</Eyebrow></div>
-          <Heading className="mt-3">Honest about what the platform does and doesn’t do.</Heading>
-          <div className="mt-6 grid gap-4 leading-relaxed text-slate-700">
-            <p>Anyone who can open a conversation can save the files shared in it, so add people to channels and groups with care. Emergency alerts are messages in Vardren. They do not contact the emergency services and are not a monitored alarm.</p>
-            <p>Vardren helps your organisation keep and protect its records. It does not replace your own policies, data protection assessments or legal advice.</p>
-          </div>
-          <ButtonLink href="/contact" arrow className="mt-8">Ask us a security question</ButtonLink>
+      </Container>
+    </section>
+    <section className="marketing-section marketing-section--tint">
+      <Container className="marketing-section-heading marketing-section-heading--last">
+        <div><Eyebrow>Using Vardren safely</Eyebrow><h2>Keep people and policies in the loop.</h2></div>
+        <div className="marketing-notes">
+          <p>People who can open a conversation can save its shared files. Review membership before sharing sensitive material.</p>
+          <p>Emergency alerts notify your team in Vardren. In an emergency, call 999 or 112.</p>
+          <p>Synchronise pending records before clearing browser data, which also clears unsent records.</p>
         </div>
-      </Section>
-    </>
-  );
+      </Container>
+    </section>
+    <DemoBanner title="Have a question about security?">Tell us what your team needs to verify and we’ll cover it in your demo.</DemoBanner>
+  </>;
 }
