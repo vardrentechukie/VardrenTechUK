@@ -32,10 +32,24 @@ The public website is at `/`. The signed-in application is at `/app` (also reach
 
 ## Deploying on Railway
 
-1. Create a persistent service from the GitHub repository and select `main`. Railpack detects Node.js 24, builds with `npm run build`, and starts the app with `npm start`. Next.js binds to `0.0.0.0` and listens on Railway’s injected `PORT`.
-2. Generate a Railway domain or connect your custom domain. Set `BETTER_AUTH_URL` to the chosen HTTPS origin before the production build so the sitemap and auth use the same domain. Add the other service variables above. For a cutover, reuse the existing Supabase project and `BETTER_AUTH_SECRET` to preserve accounts and encrypted integration credentials.
-3. In the service’s **Deploy** settings, set **Healthcheck Path** to `/api/health`. It verifies that the HTTP server is ready to accept requests.
-4. Ensure the SQL migrations in `supabase/migrations/` are applied to the backend. On first use the authentication server creates any missing private auth tables. Retention and chat maintenance use the schedules already defined in those migrations.
+Create three persistent services from the same GitHub repository in one Railway project and environment. Set each service’s source branch as shown below. Railpack uses Node.js 24, runs `npm run build`, then starts the role selected by that branch’s `npm start`. All three services use `/api/health` as their healthcheck.
+
+| Service | Source branch | Networking | Serves |
+| --- | --- | --- | --- |
+| Backend | `backend` | Private networking. Set `PORT=8080`. | Authentication, application APIs and contact submissions |
+| Frontend | `frontend` | Public app domain | Signed-in workspace, public token links and the app’s same-origin API relay |
+| Marketing | `marketing` | Public website domain | Home, Platform, Security, Contact and the contact form relay |
+
+### Service variables
+
+- **All three** use the same random `VARDREN_INTERNAL_PROXY_SECRET` of at least 32 characters. Generate it with `openssl rand -hex 32`. Set it on the backend and reference that value from the two public services. The backend requires it for API requests. The healthcheck is available without credentials.
+- **Backend** receives `BETTER_AUTH_URL` set to the frontend’s exact public HTTPS origin, plus `VARDREN_MARKETING_URL` set to the marketing site’s exact public HTTPS origin. Set `BETTER_AUTH_SECRET`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` and any optional server variables from the table above. Set `PLATFORM_ADMIN_EMAILS` to your verified platform administrator’s email. The administrator also needs two-step sign-in and a PIN.
+- **Frontend and marketing** use `VARDREN_BACKEND_URL=http://backend.railway.internal:8080` when the private service is named `backend`. Use the actual private hostname if it differs. Only the backend needs database credentials.
+- **Frontend** receives `BETTER_AUTH_URL` set to its public HTTPS origin for page metadata. Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY` at build time on the frontend and on the backend when push notifications are enabled.
+- **Marketing** receives `VARDREN_FRONTEND_URL` set to the frontend’s public HTTPS origin and `VARDREN_MARKETING_URL` set to its own public HTTPS origin before the build. Sign-in links redirect to the frontend.
+- **Proxy trust** can be enabled with `VARDREN_TRUST_RAILWAY_PROXY=1` on all three services when the public services receive untrusted traffic only through Railway’s HTTP proxy. The public services relay only a valid `X-Real-IP` header. Keep the backend private and avoid exposing the public services through a TCP proxy.
+
+Keep the three services on compatible versions. Changes common to all roles should be merged into each deployment branch. Apply SQL migrations to Supabase before deploying app code that depends on them.
 
 Website enquiries from `/contact` are saved to `vardren_demo_requests`. Larger evidence and document uploads go directly to private storage using `SUPABASE_PUBLISHABLE_KEY`.
 
@@ -53,7 +67,7 @@ With proxy trust disabled, requests share rate-limit buckets. Enable per-client 
 
 ## Database and evidence
 
-Apply every migration in `supabase/migrations/` in order. The linked project is Vardren (`evvohjojhiskocopejhv`, London). Preserve historical migrations; the later migrations replace the earlier Supabase Auth identity boundary.
+Apply every migration in `supabase/migrations/` in order. VardrenUKIE APP uses project `nltzkjredsydkajckila` in London. Preserve historical migrations; the later migrations replace the earlier Supabase Auth identity boundary.
 
 The backend stores organization data, sites, shifts, incidents, operational collections, form drafts, clinical reports, signatures, evidence and audit history. Locked notebook and clinical content is protected against rewriting. Sensitive medical, safeguarding and statement data is checked by server-owned permissions.
 

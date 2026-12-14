@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Menu } from "lucide-react";
 import { Wordmark } from "@/components/brand/wordmark";
-import { ButtonLink, Container } from "./ui";
+import { ButtonLink, Container, signInHref } from "./ui";
 
 export const navLinks = [
   { href: "/platform", label: "Platform" },
@@ -20,14 +20,14 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
-          <Link href="/prototype" className="rounded-md px-3 py-2 text-[15px] font-medium text-slate-700 hover:bg-slate-100">Sign in</Link>
+          <a href={signInHref} className="rounded-md px-3 py-2 text-[15px] font-medium text-slate-700 hover:bg-slate-100">Sign in</a>
           <ButtonLink href="/contact" className="min-h-10 px-4">Request a demo</ButtonLink>
         </div>
         <details className="group relative md:hidden">
           <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-md border border-slate-200 text-(--vardren-midnight-navy) [&::-webkit-details-marker]:hidden" aria-label="Menu"><Menu className="size-5" aria-hidden /></summary>
           <div className="absolute right-0 top-14 grid w-64 gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
             {navLinks.map((link) => <Link key={link.href} href={link.href} className="rounded-md px-3 py-3 text-[15px] font-medium text-slate-800 hover:bg-slate-100">{link.label}</Link>)}
-            <Link href="/prototype" className="rounded-md px-3 py-3 text-[15px] font-medium text-slate-800 hover:bg-slate-100">Sign in</Link>
+            <a href={signInHref} className="rounded-md px-3 py-3 text-[15px] font-medium text-slate-800 hover:bg-slate-100">Sign in</a>
             <ButtonLink href="/contact" className="mt-1">Request a demo</ButtonLink>
           </div>
         </details>

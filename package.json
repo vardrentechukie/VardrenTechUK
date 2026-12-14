@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start --hostname 0.0.0.0",
+    "start": "node scripts/start-railway-service.mjs backend",
     "lint": "eslint",
     "test:security": "node --test tests/local-auth.test.mjs tests/offline-outbox.test.mjs",
     "test:redaction": "node --test tests/redaction.test.mjs",

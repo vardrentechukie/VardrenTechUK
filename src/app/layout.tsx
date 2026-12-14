@@ -9,7 +9,7 @@ import { PwaProvider } from "@/components/providers/pwa";
 import { BrandRuntime } from "@/components/brand/brand-runtime";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(process.env.VARDREN_MARKETING_URL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
   title: { default: "Vardren · Security. Connected.", template: "%s · Vardren" },
   manifest: "/manifest.webmanifest",
   applicationName: "Vardren",

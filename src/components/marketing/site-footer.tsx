@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
-import { Container } from "./ui";
+import { Container, signInHref } from "./ui";
 
 const columns = [
   { title: "Product", links: [["Platform", "/platform"], ["Security", "/security"], ["Request a demo", "/contact"]] },
-  { title: "Access", links: [["Sign in", "/prototype"]] },
+  { title: "Access", links: [["Sign in", signInHref]] },
 ];
 
 export function SiteFooter() {
@@ -20,7 +19,7 @@ export function SiteFooter() {
           <nav key={column.title} aria-label={column.title}>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{column.title}</p>
             <ul className="mt-4 grid gap-3 text-[15px]">
-              {column.links.map(([label, href]) => <li key={href}><Link href={href} className="hover:text-white">{label}</Link></li>)}
+              {column.links.map(([label, href]) => <li key={href}><a href={href} className="hover:text-white">{label}</a></li>)}
             </ul>
           </nav>
         ))}
