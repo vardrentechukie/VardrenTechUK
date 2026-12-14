@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { getLocalAuth } from "@/lib/local-auth/server";
+import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 import { countAttempt } from "@/server/rate-limit";
 import { readLimitedBody } from "@/server/http";
 import { HttpError } from "@/server/auth-session";
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     const body = schema.parse(JSON.parse(new TextDecoder().decode(await readLimitedBody(request, 20_000))));
     if (body.website) return Response.json({ ok: true }, { headers }); // silently drop bots
     const { database } = await getLocalAuth();
-    const client = createHash("sha256").update(request.headers.get("x-vercel-forwarded-for") ?? "unknown").digest("hex").slice(0, 32);
+    const client = createHash("sha256").update(clientIpForRateLimit(request.headers)).digest("hex").slice(0, 32);
     if (await countAttempt(database, "contact:" + client, 3600_000) > 5) throw new HttpError(429, "Too many requests. Please try again later.");
     if (await countAttempt(database, "contact:global", 3600_000) > 200) throw new HttpError(429, "We are receiving a lot of requests. Please try again later.");
     await database.run(

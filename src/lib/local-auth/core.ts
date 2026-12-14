@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins";
 import { getMigrations } from "better-auth/db/migration";
 import { Pool, type QueryResultRow } from "pg";
+import { trustedClientIpHeaders } from "./client-ip.ts";
 
 /**
  * Thin async wrapper around the Postgres pool so server code can run the same
@@ -83,8 +84,7 @@ export async function createLocalAuth(connectionString: string, secret: string, 
       cookiePrefix: "vardren",
       useSecureCookies: secure,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax", path: "/" },
-      // Vercel overwrites this header at the edge, so clients cannot forge it.
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: trustedClientIpHeaders() },
     },
     plugins: [twoFactor({ issuer: "Vardren" })],
   });

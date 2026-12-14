@@ -73,7 +73,7 @@ All tables are organisation-scoped, have RLS enabled, no access for `anon` / `au
 5. Broadcast moved onto the new tables; retire the old messaging code and the escalation job.
 6. Retention, export, voice notes (live push-to-talk only if wanted later).
 
-Each phase ships behind a flag per organisation and is verified on a Vercel preview before merge. The UI has not yet been viewed in a browser at any point in this project, so real-device testing is part of phase 3.
+Each phase ships behind a flag per organisation and is verified on a preview deployment before merge. The UI has not yet been viewed in a browser at any point in this project, so real-device testing is part of phase 3.
 
 ## 8. Decisions
 

@@ -8,6 +8,7 @@ import { dbOf, type Db } from "@/server/chat";
 import { imageInfo } from "@/lib/image-size";
 import { countAttempt } from "@/server/rate-limit";
 import { getLocalAuth } from "@/lib/local-auth/server";
+import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 
 export const maxDuration = 30;
 const MAX_BYTES = 300 * 1024;
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
     const id = z.uuid().safeParse(url.searchParams.get("id"));
     if (!id.success) return notFound();
     const { database: limits } = await getLocalAuth();
-    const visitor = createHash("sha256").update(request.headers.get("x-vercel-forwarded-for") ?? "unknown").digest("hex").slice(0, 24);
+    const visitor = createHash("sha256").update(clientIpForRateLimit(request.headers)).digest("hex").slice(0, 24);
     if (await countAttempt(limits, "brand-asset:" + visitor, 60_000) > 240) return new Response("Too many requests", { status: 429 });
     const db = database() as unknown as Db;
     const { data } = await db.from("tenant_brand_assets").select("id,organization_id,path,content_type,sha256").eq("id", id.data).maybeSingle();

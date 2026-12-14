@@ -130,7 +130,7 @@ export function PlatformConsole() {
           <Health label="Live chat signals" ok={data.health.chatSignalConfigured} detail={data.health.chatSignalConfigured ? "Configured" : "CHAT_SIGNAL_SECRET is missing or too short. Live chat updates fall back to refresh."} />
           <Health label="Platform administrators" ok={data.health.platformAdmins > 0} detail={`${data.health.platformAdmins} configured. Each needs two-step sign-in and a PIN.`} />
           <Health label="Suspended companies" ok={suspendedCount === 0} neutral detail={suspendedCount ? `${suspendedCount} suspended` : "None"} />
-          <p className="text-xs text-fg-muted sm:col-span-2">Deployment status and build logs live in your Vercel dashboard; they are not mirrored here. Server time {new Date(data.health.serverTime).toLocaleString("en-GB")}.</p>
+          <p className="text-xs text-fg-muted sm:col-span-2">View deployment status and build logs in Railway. Server time {new Date(data.health.serverTime).toLocaleString("en-GB")}.</p>
         </div>}
 
         {view === "audit" && <div className="overflow-hidden rounded-xl border border-border bg-surface"><ul className="divide-y divide-border">

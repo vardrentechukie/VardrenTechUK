@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { database } from "@/server/database";
 import { HttpError } from "@/server/auth-session";
 import { getLocalAuth } from "@/lib/local-auth/server";
+import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 import { countAttempt } from "@/server/rate-limit";
 import { publishedBrand, publicSubset } from "@/server/brand";
 import type { Db } from "@/server/chat";
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     const slug = z.string().regex(/^[a-z0-9-]{2,63}$/).safeParse(new URL(request.url).searchParams.get("org"));
     if (!slug.success) return Response.json({ brand: null }, { headers });
     const { database: limits } = await getLocalAuth();
-    const visitor = createHash("sha256").update(request.headers.get("x-vercel-forwarded-for") ?? "unknown").digest("hex").slice(0, 24);
+    const visitor = createHash("sha256").update(clientIpForRateLimit(request.headers)).digest("hex").slice(0, 24);
     if (await countAttempt(limits, "brand-public:" + visitor, 60_000) > 120) throw new HttpError(429, "Too many requests.");
     const db = database() as unknown as Db;
     const { data } = await db.from("organizations").select("id,slug").eq("slug", slug.data).maybeSingle();

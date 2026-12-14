@@ -2,10 +2,13 @@
   "name": "vardren",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 0.0.0.0",
     "lint": "eslint",
     "test:security": "node --test tests/local-auth.test.mjs tests/offline-outbox.test.mjs",
     "test:redaction": "node --test tests/redaction.test.mjs",

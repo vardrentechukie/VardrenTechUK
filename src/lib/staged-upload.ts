@@ -1,7 +1,7 @@
 "use client";
 import { createClient } from "@supabase/supabase-js";
 
-/** Files above this size cannot pass through a Vercel function body. */
+/** Larger uploads go directly to private storage. */
 export const directUploadThreshold = 3.5 * 1024 * 1024;
 
 export type StagedFile = { path: string; name: string; type: string };

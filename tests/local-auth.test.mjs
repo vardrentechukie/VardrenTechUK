@@ -2,6 +2,33 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, createHmac } from "node:crypto";
 import { createLocalAuth } from "../src/lib/local-auth/core.ts";
+import { clientIpForRateLimit, trustedClientIpHeaders } from "../src/lib/local-auth/client-ip.ts";
+
+test("rate limits use Railway's client IP only with proxy trust enabled", () => {
+  const headers = new Headers({
+    "x-real-ip": "203.0.113.8",
+    "x-forwarded-for": "192.0.2.5",
+  });
+  const previous = process.env.VARDREN_TRUST_RAILWAY_PROXY;
+  try {
+    delete process.env.VARDREN_TRUST_RAILWAY_PROXY;
+    assert.deepEqual(trustedClientIpHeaders(), []);
+    assert.equal(clientIpForRateLimit(headers), "unknown");
+
+    process.env.VARDREN_TRUST_RAILWAY_PROXY = "1";
+    assert.deepEqual(trustedClientIpHeaders(), ["x-real-ip"]);
+    assert.equal(clientIpForRateLimit(headers), "203.0.113.8");
+    headers.set("x-real-ip", "2001:db8::8");
+    assert.equal(clientIpForRateLimit(headers), "2001:db8::8");
+    headers.set("x-real-ip", "203.0.113.8, 192.0.2.5");
+    assert.equal(clientIpForRateLimit(headers), "unknown");
+    headers.delete("x-real-ip");
+    assert.equal(clientIpForRateLimit(headers), "unknown");
+  } finally {
+    if (previous === undefined) delete process.env.VARDREN_TRUST_RAILWAY_PROXY;
+    else process.env.VARDREN_TRUST_RAILWAY_PROXY = previous;
+  }
+});
 
 const password = "Test-only-" + randomBytes(18).toString("hex");
 // These tests need a throwaway Postgres database. Set TEST_DATABASE_URL to run them.

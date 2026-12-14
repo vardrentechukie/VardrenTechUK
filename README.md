@@ -6,44 +6,50 @@ Vardren retains the existing Mobile, Command and portal design while using an ap
 
 ## Run
 
-Use Node.js 24 or later. Vardren runs on Vercel (serverless) or locally. Set these environment variables (Vercel: Project Settings → Environment Variables; local: `.env.local`):
+Use Node.js 24. Vardren runs as a Next.js service on Railway or locally. Configure these variables in the Railway service’s **Variables** tab or in `.env.local` for local development.
 
 | Variable | Purpose |
 | --- | --- |
-| `BETTER_AUTH_URL` | The app's exact public origin, for example `https://vardren.example.com` or `http://localhost:3017`. |
+| `BETTER_AUTH_URL` | The app's exact public origin, for example `https://vardren.example.com` or `http://localhost:3018`. |
 | `BETTER_AUTH_SECRET` | A persistent random secret of **at least 48 characters**, for example `openssl rand -hex 32`. Also encrypts integration credentials, so do not rotate it casually. |
-| `DATABASE_URL` | The Supabase Postgres connection string. On Vercel use the **transaction pooler** string (port 6543). Server-only. |
+| `DATABASE_URL` | The Supabase Postgres connection string. For the persistent Railway service, use the IPv4-compatible **session pooler** (port 5432). Server-only. |
 | `SUPABASE_URL` | The private backend project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only. Never give it a `NEXT_PUBLIC_` prefix. |
 | `SUPABASE_PUBLISHABLE_KEY` | The publishable (anon) key. Used only so the browser can upload files over 3.5 MB straight to private storage with a short-lived signed URL. |
-| `NEXT_PUBLIC_VARDREN_DATA_SOURCE` | `api` for the connected app, or `mock` for fictional demonstration mode. |
+| `VARDREN_TRUST_RAILWAY_PROXY` | Set to `1` when all untrusted traffic comes through Railway’s HTTP proxy. Rate limiting uses Railway’s `X-Real-IP` header. Keep it off for local development or if untrusted callers can reach the service directly. |
+| `CHAT_SIGNAL_SECRET` | Optional server-only secret of at least 32 characters for instant chat updates. |
+| `PLATFORM_ADMIN_EMAILS` | Optional comma-separated list of verified addresses allowed into the platform console. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Optional public key for browser push notifications. Set before the build. |
+| `VAPID_PRIVATE_KEY` | Optional server-only private key for browser push. Keep the existing key pair if push is already in use. |
+| `VAPID_SUBJECT` | Optional contact URI for push, such as `mailto:support@example.com`. |
 
 ```bash
-npm install
-PORT=3017 npm run dev
+npm ci
+PORT=3018 npm run dev
 ```
 
 The public website is at `/`. The signed-in application is at `/app` (also reachable at `/prototype`). The first account can set up an organization and its first site. There is no default password or seeded administrator. Signup requires at least 12 password characters and displays private account recovery codes once.
 
-## Deploying on Vercel
+## Deploying on Railway
 
-1. Import the repository as a Vercel project (framework: Next.js) and add the variables above for the Production environment.
-2. Deploy. On first request the server creates the authentication tables and Vardren's own private tables in the Supabase database, and removes access to them for the public `anon` and `authenticated` roles. Apply the SQL migrations in `supabase/migrations/` as before.
-3. Website enquiries from `/contact` are stored in the `vardren_demo_requests` table (view it in the Supabase table editor). No email is sent.
+1. Create a persistent service from the GitHub repository and select `main`. Railpack detects Node.js 24, builds with `npm run build`, and starts the app with `npm start`. Next.js binds to `0.0.0.0` and listens on Railway’s injected `PORT`.
+2. Generate a Railway domain or connect your custom domain. Set `BETTER_AUTH_URL` to the chosen HTTPS origin before the production build so the sitemap and auth use the same domain. Add the other service variables above. For a cutover, reuse the existing Supabase project and `BETTER_AUTH_SECRET` to preserve accounts and encrypted integration credentials.
+3. In the service’s **Deploy** settings, set **Healthcheck Path** to `/api/health`. It verifies that the HTTP server is ready to accept requests.
+4. Ensure the SQL migrations in `supabase/migrations/` are applied to the backend. On first use the authentication server creates any missing private auth tables. Retention and chat maintenance use the schedules already defined in those migrations.
 
-Limits to be aware of on Vercel: request bodies are capped at about 4.5 MB, so larger evidence and document uploads go direct to storage (needs `SUPABASE_PUBLISHABLE_KEY`); and media redaction, which needs Python and FFmpeg, is switched off. `src/server/media-process.ts` is kept for a future dedicated worker.
+Website enquiries from `/contact` are saved to `vardren_demo_requests`. Larger evidence and document uploads go directly to private storage using `SUPABASE_PUBLISHABLE_KEY`.
 
 ## Local authentication
 
 Better Auth manages salted password hashes, HTTP-only cookies, persistent server sessions and authenticator verification. Sessions have an absolute eight-hour lifetime. Sign-out, password changes and account recovery revoke sessions. Authentication requests have persistent rate limits and origin checks.
 
-Accounts, password hashes, sessions and hashed recovery codes are stored in the project's Supabase Postgres database (`DATABASE_URL`), in tables that the public Supabase API roles cannot read. Sessions live in the database, so the app runs on stateless serverless hosting.
+Accounts, password hashes, sessions and hashed recovery codes are stored in the project's Supabase Postgres database (`DATABASE_URL`), in tables that the public Supabase API roles cannot read. Sessions persist across application restarts.
 
 Account security supports password changes, TOTP enrollment, replacing backup/recovery codes and signing out other devices. Account recovery uses a saved recovery code rather than an email provider. Successful recovery invalidates old recovery codes, revokes sessions and resets authenticator enrollment.
 
 Supabase Auth is not used by the app. The browser does not receive database credentials or Supabase sessions. All workspace and evidence requests go through the local server, which validates the session, organization membership and capabilities. Direct application-table access by Supabase’s browser roles is revoked. Application user IDs reference `app_users`, not `auth.users`.
 
-The default direct-server configuration does not trust client-supplied IP headers. Its auth rate limits therefore share a per-path bucket. A deployment behind a trusted reverse proxy can configure the auth library’s trusted-IP handling for per-client limits.
+With proxy trust disabled, requests share rate-limit buckets. Enable per-client limits on Railway only when the web service uses public HTTP ingress, has no public TCP proxy, and trusts every service that can reach it over the private network.
 
 ## Database and evidence
 
@@ -69,7 +75,7 @@ Links are generated for the current app origin. To share with someone on another
 
 ## Media redaction
 
-Redaction needs Python 3.12+ and FFmpeg, which Vercel functions do not provide, so the Redact action is disabled in `api` mode on Vercel and the endpoint returns 501. The processing code remains in `src/server/media-process.ts` and `scripts/setup-redaction.sh` for a dedicated worker or a self-hosted Node server.
+Redaction in `api` mode requires a separate Python 3.12+ and FFmpeg worker. The Redact action is disabled in the web service and its endpoint returns 501. The processing code is in `src/server/media-process.ts` and `scripts/setup-redaction.sh`.
 
 ## Checks
 
