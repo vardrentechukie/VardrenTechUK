@@ -137,7 +137,7 @@ const requireLead = (ctx: Context) => { if (!lead(ctx)) throw new HttpError(403,
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Direct and group channels are found by their reference, so retries and double taps open the same channel. */
-async function openMembersChannel(ctx: Context, spec: { reference: string; kind: "direct" | "group"; name: string | null; members: string[]; audit: string }) {
+async function openMembersChannel(ctx: Context, spec: { reference: string; kind: "direct" | "group"; name: string; members: string[]; audit: string }) {
   const db = dbOf(ctx);
   const { data: existing, error } = await db.from("chat_channels").select("id").eq("organization_id", ctx.organization.id).eq("legacy_ref", spec.reference).maybeSingle();
   fail(error);
@@ -145,6 +145,7 @@ async function openMembersChannel(ctx: Context, spec: { reference: string; kind:
   if (!channelId) {
     const { data: created, error: createError } = await db.from("chat_channels").insert({ organization_id: ctx.organization.id, kind: spec.kind, access: "members", posting: "all", name: spec.name, restricted: false, created_by: ctx.user.id, legacy_ref: spec.reference }).select("id").maybeSingle();
     if (createError || !created) {
+      if (createError) console.error("[chat] channel create failed", createError.message);
       const { data: again } = await db.from("chat_channels").select("id").eq("organization_id", ctx.organization.id).eq("legacy_ref", spec.reference).maybeSingle();
       if (!again) throw new HttpError(409, "The conversation could not be opened.");
       channelId = (again as { id: string }).id;
@@ -197,7 +198,8 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
       fail(peerError);
       if (!peer) throw new HttpError(404, "That person is not available in this organisation.");
       const reference = directChannelReference(ctx.organization.id, ctx.user.id, peerId);
-      const found = await openMembersChannel(ctx, { reference, kind: "direct", name: null, members: [ctx.user.id, peerId], audit: "Direct channel created" });
+      // The database requires a stored name; people never see it, because a direct chat is shown under the other person's name.
+      const found = await openMembersChannel(ctx, { reference, kind: "direct", name: "Direct message", members: [ctx.user.id, peerId], audit: "Direct channel created" });
       return { channelId: found };
     }
 
