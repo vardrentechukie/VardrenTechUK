@@ -29,25 +29,19 @@ export function AuthShell(props: { brand: Brand; mode?: "signin" | "signup"; onM
 function PhoneAuthShell({ brand, mode, onMode, children, footer }: { brand: Brand; mode?: "signin" | "signup"; onMode?: (mode: "signin" | "signup") => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const intro = Boolean(mode);
   return (
-    <div className="relative flex h-full flex-col overflow-y-auto overscroll-contain bg-deep-navy text-white">
-      <div aria-hidden className="pointer-events-none fixed inset-0 bg-[radial-gradient(34rem_26rem_at_80%_-8%,rgb(99_91_223/0.75),transparent_70%),radial-gradient(28rem_22rem_at_-10%_30%,rgb(59_54_168/0.55),transparent_70%)]" />
-      <header className={cn("relative z-10 grid justify-items-center gap-3 px-6 pt-[max(2.25rem,calc(env(safe-area-inset-top)+1rem))] text-center transition-all duration-300", intro ? "pb-10" : "pb-6")}>
-        <div className="grid size-20 place-items-center rounded-[1.6rem] bg-white/10 shadow-[0_8px_40px_-8px_rgb(99_91_223/0.9)] ring-1 ring-white/20 backdrop-blur"><Wordmark tenant tone="reverse" height={intro ? 20 : 18} /></div>
-        {intro ? (
-          <>
-            <h1 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.025em]">{brand?.headline ? brand.headline : <>{TAGLINE[0]}<br /><span className="text-[#B7B2FF]">{TAGLINE[2]}</span></>}</h1>
-            {brand?.message && <p className="max-w-xs text-sm text-white/70">{brand.message}</p>}
-          </>
-        ) : <p className="text-sm font-medium text-white/80">Secure sign-in</p>}
+    <div className="relative flex h-full flex-col overflow-hidden bg-deep-navy text-white">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(30rem_20rem_at_80%_-10%,rgb(99_91_223/0.75),transparent_70%),radial-gradient(24rem_18rem_at_-10%_25%,rgb(59_54_168/0.5),transparent_70%)]" />
+      <header className={cn("relative z-10 flex shrink-0 flex-col items-center gap-2 px-6 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] text-center transition-all duration-300", intro ? "pb-7" : "pb-5")}>
+        <div className={cn("grid place-items-center rounded-2xl bg-white/10 shadow-[0_6px_28px_-6px_rgb(99_91_223/0.9)] ring-1 ring-white/20 backdrop-blur transition-all", intro ? "size-14" : "size-11")}><Wordmark tenant tone="reverse" height={intro ? 14 : 12} /></div>
+        {intro && <h1 className="text-xl font-semibold leading-tight tracking-[-0.02em]">{brand?.headline ? brand.headline : <>{TAGLINE[0]} <span className="text-[#B7B2FF]">{TAGLINE[2]}</span></>}</h1>}
       </header>
-      <main className="relative z-10 mt-auto flex min-h-[62%] flex-col rounded-t-[2rem] bg-background px-5 pt-3 text-fg shadow-[0_-18px_48px_-12px_rgb(0_0_0/0.55)] animate-[auth-rise_0.35s_ease-out]">
-        <span aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border-strong" />
-        {mode && onMode && <div className="mb-5"><ModeSwitch mode={mode} onMode={onMode} block /></div>}
-        <div className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col gap-5 pb-4">{children}</div>
-        <footer className="mx-auto grid w-full max-w-[26rem] gap-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-center text-xs text-fg-muted">
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col rounded-t-[1.75rem] bg-background px-5 pt-2.5 text-fg shadow-[0_-18px_48px_-12px_rgb(0_0_0/0.55)] animate-[auth-rise_0.35s_ease-out]">
+        <span aria-hidden className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-border-strong" />
+        {mode && onMode && <div className="mb-3 shrink-0"><ModeSwitch mode={mode} onMode={onMode} block /></div>}
+        <div className="mx-auto flex min-h-0 w-full max-w-[26rem] flex-1 flex-col justify-center gap-4 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:none]">{children}</div>
+        <footer className="mx-auto grid w-full max-w-[26rem] shrink-0 gap-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 text-center text-2xs text-fg-muted">
           {footer}
-          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Every sign-in is recorded.</p>
-          <PoweredByVardren />
+          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Every sign-in is recorded <PoweredByVardren className="ml-1" /></p>
         </footer>
       </main>
     </div>
@@ -138,6 +132,13 @@ function OpsPreview() {
 /** Phones and tablets: a short brand band. The form sheet overlaps its lower edge. */
 /** Numbered step rail. Completed steps show a tick; the current one is announced. */
 export function StepRail({ labels, current }: { labels: string[]; current: number }) {
+  const phone = useDevice() === "phone";
+  if (phone) return (
+    <nav aria-label="Progress" className="grid gap-1.5">
+      <ol className="flex gap-1.5">{labels.map((label, index) => <li key={label} aria-current={index === current ? "step" : undefined} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", index <= current ? "bg-primary" : "bg-border")}><span className="sr-only">{label}{index < current ? " (complete)" : ""}</span></li>)}</ol>
+      <p className="text-2xs font-medium uppercase tracking-[0.08em] text-fg-muted" aria-live="polite">Step {current + 1} of {labels.length} <span aria-hidden>·</span> <span className="text-primary">{labels[current]}</span></p>
+    </nav>
+  );
   return (
     <nav aria-label="Progress" className="grid gap-3">
       <ol className="flex items-center gap-1.5">
@@ -163,7 +164,8 @@ export function StepRail({ labels, current }: { labels: string[]; current: numbe
 /** One screen of the flow. Re-keyed per step so it animates in, and moves focus to its heading for screen readers. */
 export function StepPanel({ children, onSubmit, className }: { children: React.ReactNode; onSubmit?: (event: React.FormEvent) => void; className?: string }) {
   const Tag = onSubmit ? "form" : "div";
-  return <Tag onSubmit={onSubmit} noValidate={onSubmit ? true : undefined} className={cn("auth-step grid min-w-0 gap-5", className)}>{children}</Tag>;
+  const phone = useDevice() === "phone";
+  return <Tag onSubmit={onSubmit} noValidate={onSubmit ? true : undefined} className={cn("auth-step grid min-w-0", phone ? "gap-4" : "gap-5", className)}>{children}</Tag>;
 }
 
 export function Head({ Icon, title, body, eyebrow }: { Icon: React.ElementType; title: string; body?: React.ReactNode; eyebrow?: string }) {
@@ -173,13 +175,14 @@ export function Head({ Icon, title, body, eyebrow }: { Icon: React.ElementType; 
     const active = document.activeElement;
     if (!active || active === document.body || !ref.current?.closest(".auth-step")?.contains(active)) ref.current?.focus({ preventScroll: true });
   }, [title]);
+  const phone = useDevice() === "phone";
   return (
     <div className="grid gap-3">
-      <span className="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary ring-1 ring-primary/15"><Icon className="size-6" aria-hidden /></span>
+      {!phone && <span className="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary ring-1 ring-primary/15"><Icon className="size-6" aria-hidden /></span>}
       <div className="grid gap-1.5">
-        {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary">{eyebrow}</p>}
-        <h1 ref={ref} tabIndex={-1} className="text-[1.75rem] font-semibold leading-tight tracking-[-0.025em] outline-none sm:text-3xl">{title}</h1>
-        {body && <p className="text-[15px] leading-relaxed text-fg-secondary">{body}</p>}
+        {eyebrow && !phone && <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary">{eyebrow}</p>}
+        <h1 ref={ref} tabIndex={-1} className={cn("font-semibold leading-tight tracking-[-0.025em] outline-none", phone ? "text-2xl" : "text-[1.75rem] sm:text-3xl")}>{title}</h1>
+        {body && <p className={cn("text-fg-secondary", phone ? "text-sm leading-snug" : "text-[15px] leading-relaxed")}>{body}</p>}
       </div>
     </div>
   );
