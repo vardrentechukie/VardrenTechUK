@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Wordmark } from "./wordmark";
+import { AppMark } from "./app-mark";
 import { useBrand } from "@/lib/brand-store";
 
 /**
@@ -18,7 +18,7 @@ export function Splash({ message = "Opening your workspace" }: { message?: strin
         <div className="relative grid size-40 place-items-center">
           <span aria-hidden className="absolute inset-0 animate-[splash-ring_1.6s_linear_infinite] rounded-full border-2 border-white/10 border-t-[#8f89ff]" />
           <span aria-hidden className="absolute inset-3 rounded-full bg-white/5 backdrop-blur-sm" />
-          <div className="relative animate-[splash-pulse_2.4s_ease-in-out_infinite]"><Wordmark tenant tone="reverse" height={26} priority /></div>
+          <div className="relative animate-[splash-pulse_2.4s_ease-in-out_infinite]"><AppMark size={88} /></div>
         </div>
         <div className="grid justify-items-center gap-3 text-center">
           <p className="text-base font-medium">{message}</p>
