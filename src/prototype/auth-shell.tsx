@@ -30,9 +30,9 @@ export function AuthShell(props: { brand: Brand; mode?: "signin" | "signup"; onM
 /** The Vardren app icon, or the organisation's own logo when it has one. */
 function AppMark({ size, className, onlyVardren }: { size: number; className?: string; onlyVardren?: boolean }) {
   const tenant = useBrand();
-  const branded = Boolean(tenant && (tenant.logos.light || tenant.logos.dark || tenant.appName));
+  const branded = Boolean(tenant && (tenant.logos.light || tenant.logos.dark));
   if (onlyVardren && branded) return null;
-  if (tenant && (tenant.logos.light || tenant.logos.dark || tenant.appName)) return <div className={cn("grid place-items-center rounded-2xl bg-white/10 px-2 ring-1 ring-white/20 backdrop-blur", className)} style={{ height: size, minWidth: size }}><Wordmark tenant tone="reverse" height={Math.round(size * 0.28)} /></div>;
+  if (branded) return <div className={cn("grid place-items-center rounded-2xl bg-white/10 px-2 ring-1 ring-white/20 backdrop-blur", className)} style={{ height: size, minWidth: size }}><Wordmark tenant tone="reverse" height={Math.round(size * 0.28)} /></div>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src="/icons/icon-512.png" alt="Vardren" width={size} height={size} className={cn("rounded-[22%] shadow-[0_8px_30px_-6px_rgb(99_91_223/0.85)]", className)} style={{ width: size, height: size }} />;
 }
@@ -43,7 +43,7 @@ function PhoneAuthShell({ brand, mode, onMode, children, footer }: { brand: Bran
     <div className="relative flex h-full flex-col overflow-hidden bg-deep-navy text-white">
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(30rem_20rem_at_80%_-10%,rgb(99_91_223/0.75),transparent_70%),radial-gradient(24rem_18rem_at_-10%_25%,rgb(59_54_168/0.5),transparent_70%)]" />
       <header className={cn("relative z-10 flex shrink-0 flex-col items-center gap-2 px-6 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] text-center transition-all duration-300", intro ? "pb-7" : "pb-5")}>
-        <AppMark size={intro ? 64 : 48} className="transition-all" />
+        <AppMark size={intro ? 76 : 52} className="transition-all" />
         {intro && <h1 className="text-xl font-semibold leading-tight tracking-[-0.02em]">{brand?.headline ? brand.headline : <>{TAGLINE[0]} <span className="text-[#B7B2FF]">{TAGLINE[2]}</span></>}</h1>}
       </header>
       <main className="relative z-10 flex min-h-0 flex-1 flex-col rounded-t-[1.75rem] bg-background px-5 pt-2.5 text-fg shadow-[0_-18px_48px_-12px_rgb(0_0_0/0.55)] animate-[auth-rise_0.35s_ease-out]">
