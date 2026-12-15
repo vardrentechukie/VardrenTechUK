@@ -1,5 +1,5 @@
 import "server-only";
-import { appOrigin, sendLinkEmail } from "./email";
+import { appOrigin, sendTemplate } from "./email";
 import { createHash,randomBytes,createCipheriv,createDecipheriv } from "node:crypto";
 import { z } from "zod";
 import { requireStepUp } from "./secure-access";
@@ -93,7 +93,7 @@ export async function administration(ctx:Context,action:string,input:unknown):Pr
       const {error}=await ctx.db.from("organization_invites").insert({organization_id:ctx.organization.id,email:body.email.trim().toLowerCase(),role_id:body.roleId,site_ids:body.siteIds,token_hash:createHash("sha256").update(token).digest("hex"),requested_by:ctx.user.id,expires_at:expires});check(error);
       await audit(ctx,"Private invitation created","invite",body.email);
       const origin=appOrigin();
-      const emailed=origin?await sendLinkEmail({to:body.email.trim().toLowerCase(),subject:`You have been invited to ${ctx.organization.name}`,intro:`You have been invited to join ${ctx.organization.name} on Vardren. Use the link below to set up your account and choose your own password.`,action:"Accept invitation",url:`${origin}/invite#${token}`,footer:`This private link expires on ${new Date(expires).toLocaleDateString("en-GB",{dateStyle:"long"})}. If you were not expecting it, ignore this email.`,organizationName:ctx.organization.name}):false;
+      const emailed=origin?await sendTemplate(body.email.trim().toLowerCase(),"invitation",{inviter:ctx.officer.name,url:`${origin}/invite#${token}`,expires},ctx.organization.name):false;
       if(emailed)await audit(ctx,"Invitation emailed","invite",body.email);
       return{token,expires,emailed};
     }

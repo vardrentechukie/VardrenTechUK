@@ -9,6 +9,8 @@ import { HttpError } from "./auth-session";
 import { dbOf, type Db } from "./chat";
 import { workingTimeRules } from "./company-profile";
 import { readSettings } from "./settings";
+import { appOrigin, emailConfigured, sendTemplate } from "./email";
+import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import type { Json } from "@/lib/supabase/database.types";
 
@@ -216,6 +218,12 @@ async function create(ctx: Context, raw: unknown) {
   fail(error);
   await snapshot(ctx, row as RecordRow, "Created");
   await audit(ctx, `${col.label} created`, `suite:${col.id}`, String(reference));
+  if (col.id === "shifts" && employeeId) await announceShift(ctx, row as RecordRow, employeeId, "assigned");
+  if (col.id === "leave-requests" && employeeId) {
+    const { data: asker } = await db.from("employees").select("first_name, last_name, line_manager_id").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
+    const who = asker as { first_name: string; last_name: string; line_manager_id: string | null } | null;
+    if (who?.line_manager_id) await mail(ctx, who.line_manager_id, "leaveRequested", (manager, link) => ({ manager: manager.preferred_name ?? manager.first_name, employee: `${who.first_name} ${who.last_name}`, leaveType: String(data.leaveType ?? "Leave"), start: String(data.startDate), end: data.endDate ? String(data.endDate) : null, url: link("hr", "leave-requests") }));
+  }
   return payload(col, row as RecordRow);
 }
 
@@ -263,7 +271,7 @@ async function transition(ctx: Context, raw: unknown) {
   fail(error, "Someone else changed this record. Reload it and try again.");
   await snapshot(ctx, next as RecordRow, `${move.label}${input.note ? `: ${input.note}` : ""}`);
   await audit(ctx, `${col.label}: ${move.label}`, `suite:${col.id}`, row.reference, input.note);
-  await afterTransition(ctx, col, next as RecordRow);
+  await afterTransition(ctx, col, next as RecordRow, input.note);
   return payload(col, next as RecordRow);
 }
 
@@ -306,7 +314,10 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
 }
 
-async function afterTransition(ctx: Context, col: Collection, row: RecordRow) {
+async function afterTransition(ctx: Context, col: Collection, row: RecordRow, note?: string) {
+  if (col.id === "leave-requests" && (row.status === "approved" || row.status === "declined")) await mail(ctx, row.employee_id, "leaveDecision", (person, link) => ({ name: person.preferred_name ?? person.first_name, leaveType: String(row.data.leaveType ?? "Leave"), start: String(row.data.startDate), end: row.data.endDate ? String(row.data.endDate) : null, decision: row.status as "approved" | "declined", reason: note ?? null, url: link("workplace", "leave-requests") }));
+  if (col.id === "timesheets" && (row.status === "approved" || row.status === "rejected")) await mail(ctx, row.employee_id, "timesheetDecision", (person, link) => ({ name: person.preferred_name ?? person.first_name, period: `${row.data.periodStart} to ${row.data.periodEnd}`, decision: row.status === "approved" ? "approved" : "returned", note: note ?? null, url: link("workplace", "timesheets") }));
+  if (col.id === "shifts" && row.status === "cancelled") await announceShift(ctx, row, row.employee_id, "cancelled");
   if (col.id === "offboarding" && row.status === "completed" && row.employee_id) {
     const last = String(row.data.lastDay ?? "") || null;
     const { error } = await dbOf(ctx).from("employees").update({ status: "leaver", end_date: last, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.employee_id);
@@ -314,6 +325,29 @@ async function afterTransition(ctx: Context, col: Collection, row: RecordRow) {
     await audit(ctx, "Employee deactivated (leaver)", "employees", row.employee_id);
   }
   if (col.id === "leave-requests" || col.id === "absences" || col.id === "contracts") return;
+}
+
+
+// ------------------------------------------------------------------ email
+/** Tells an employee something by email. Best effort: it never blocks or fails the change that caused it, and never carries record content. */
+async function mail<K extends TemplateId>(ctx: Context, employeeId: string | null | undefined, id: K, data: (person: EmployeeRow, link: (app: string, nav?: string) => string) => TemplateData<K>) {
+  try {
+    const origin = appOrigin();
+    if (!employeeId || !origin || !emailConfigured()) return;
+    const { data: person } = await dbOf(ctx).from("employees").select("*").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
+    const row = person as EmployeeRow | null;
+    if (!row?.email || row.status === "leaver") return;
+    const slug = (ctx.organization as { slug?: string }).slug;
+    const base = slug ? `${origin}/${slug}` : origin;
+    await sendTemplate(row.email, id, data(row, (app, target) => { const entry = target ? appById(app)?.nav.find((item) => item.id === target || (item.kind === "collection" && item.collection === target)) : null; return `${base}/${app}${entry ? `/${entry.id}` : ""}`; }), ctx.organization.name);
+  } catch (error) { console.error("Notification email failed", error instanceof Error ? error.message : "Unknown error"); }
+}
+const siteName = (ctx: Context, id: string | null) => ctx.sites.find((site: { id: string; name: string }) => site.id === id)?.name ?? "your site";
+async function announceShift(ctx: Context, row: RecordRow, employeeId: string | null, change: "assigned" | "changed" | "cancelled") {
+  const d = row.data;
+  await mail(ctx, employeeId, change === "assigned" ? "shiftAssigned" : "shiftChanged", (person, link) => (change === "assigned"
+    ? { name: person.preferred_name ?? person.first_name, site: siteName(ctx, row.site_id), date: String(d.date), start: String(d.start), end: String(d.end), role: d.role ? String(d.role) : null, url: link("workplace", "shifts") }
+    : { name: person.preferred_name ?? person.first_name, site: siteName(ctx, row.site_id), date: String(d.date), start: String(d.start), end: String(d.end), change: change as "changed" | "cancelled", url: link("workplace", "shifts") }) as never);
 }
 
 // ------------------------------------------------------------------ scheduling checks
@@ -523,6 +557,7 @@ async function employeeActivate(ctx: Context, raw: unknown) {
   const { data: task } = await dbOf(ctx).from("suite_records").select("id, version, data").eq("organization_id", ctx.organization.id).eq("collection", "onboarding-tasks").eq("employee_id", id).eq("data->>step", "Activation").maybeSingle();
   if (task) await dbOf(ctx).from("suite_records").update({ status: "done", version: task.version + 1 }).eq("organization_id", ctx.organization.id).eq("id", task.id);
   await audit(ctx, "Employee activated", "employees", id);
+  if ((data as EmployeeRow).user_id) await mail(ctx, id, "accountReady", (person, link) => ({ name: person.preferred_name ?? person.first_name, url: link("workplace") }));
   return directory(data as EmployeeRow);
 }
 
@@ -731,6 +766,8 @@ async function assign(ctx: Context, raw: unknown) {
   fail(error, "Someone else changed this shift. Reload it and try again.");
   await snapshot(ctx, data as RecordRow, input.employeeId ? "Assigned" : "Unassigned");
   await audit(ctx, input.employeeId ? "Shift assigned" : "Shift unassigned", "suite:shifts", row.reference);
+  if (input.employeeId && input.employeeId !== row.employee_id) await announceShift(ctx, data as RecordRow, input.employeeId, "assigned");
+  else if (!input.employeeId && row.employee_id) await announceShift(ctx, row, row.employee_id, "cancelled");
   return { shift: { id: row.id, status: (data as RecordRow).status, version: (data as RecordRow).version, employeeId: input.employeeId }, warnings };
 }
 async function referenceFor(ctx: Context, collection: string) {

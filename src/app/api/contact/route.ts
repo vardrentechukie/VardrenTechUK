@@ -6,6 +6,7 @@ import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 import { countAttempt } from "@/server/rate-limit";
 import { readLimitedBody } from "@/server/http";
 import { HttpError } from "@/server/auth-session";
+import { sendTemplate } from "@/server/email";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -32,6 +33,12 @@ export async function POST(request: Request) {
     await database.run(
       "INSERT INTO vardren_demo_requests(name,email,company,role,company_size,message) VALUES(?,?,?,?,?,?)",
       [body.name, body.email.toLowerCase(), body.company, body.role || null, body.size ?? null, body.message || null]);
+    // Best effort: the request is already saved, so a failed email never turns this into an error.
+    const team = (process.env.DEMO_NOTIFY_EMAILS ?? process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",").map((value) => value.trim()).filter(Boolean).slice(0, 5);
+    await Promise.allSettled([
+      sendTemplate(body.email, "demoRequestReceived", { name: body.name, company: body.company }, "Vardren"),
+      ...team.map((to) => sendTemplate(to, "demoRequestInternal", { name: body.name, email: body.email, company: body.company, role: body.role, size: body.size, message: body.message }, "Vardren")),
+    ]);
     return Response.json({ ok: true }, { headers });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 500;

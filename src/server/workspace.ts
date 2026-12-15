@@ -1,5 +1,5 @@
 import "server-only";
-import { appOrigin, sendLinkEmail } from "./email";
+import { appOrigin, sendTemplate } from "./email";
 import { isCompanyAddress } from "@/domain/tenant-address";
 import {notifyOrganization,pushUrgentMessage} from "./notifications";
 import { chatAction } from "./chat";
@@ -530,7 +530,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       const { error } = await ctx.db.rpc("issue_statement_approval",{p_organization_id:ctx.organization.id,p_reference:reference,p_actor:ctx.user.id,p_token_hash:createHash("sha256").update(token).digest("hex"),p_expires_at:expires});
       check(error);
       const origin = appOrigin();
-      const emailed = request.email && origin ? await sendLinkEmail({ to: request.email, subject: `Please review your statement (${reference})`, intro: `${request.name ? `${request.name}, you` : "You"} gave a statement to ${ctx.organization.name}. Please read it carefully. If it is accurate, sign it. If anything is wrong, request a correction.`, action: "Review your statement", url: `${origin}/statement/approve#${token}`, footer: `This private link expires on ${new Date(expires).toLocaleDateString("en-GB", { dateStyle: "long" })}. Do not forward it.`, organizationName: ctx.organization.name }) : false;
+      const emailed = request.email && origin ? await sendTemplate(request.email, "statementReview", { name: request.name, reference, url: `${origin}/statement/approve#${token}`, expires }, ctx.organization.name) : false;
       if (emailed) await audit(ctx, "Witness approval link emailed", "submissions", reference);
       return { token, expires, emailed };
     }
