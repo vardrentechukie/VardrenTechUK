@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, CalendarClock, Check, CheckCircle2, Eye, EyeO
 import { cn } from "@/lib/utils";
 import { Wordmark, PoweredByVardren } from "@/components/brand/wordmark";
 import { Input } from "@/components/ui/input";
+import { useDevice } from "@/lib/use-device";
 
 /*
  * Visual building blocks for the sign-in and signup screens.
@@ -15,21 +16,57 @@ export const TAGLINE = ["Your workforce.", "Your operations.", "One platform."] 
 
 type Brand = { headline?: string | null; message?: string | null } | undefined;
 
-export function AuthShell({ brand, mode, onMode, children, footer }: { brand: Brand; mode?: "signin" | "signup"; onMode?: (mode: "signin" | "signup") => void; children: React.ReactNode; footer?: React.ReactNode }) {
+/**
+ * Two separate designs, chosen from the device:
+ *  - Phone / installed app: a full-bleed branded screen with the logo and tagline, and the form on a rounded sheet that rises from the bottom, clear of the notch and home bar.
+ *  - Desktop: the brand story on one side and the form on a floating card on the other.
+ */
+export function AuthShell(props: { brand: Brand; mode?: "signin" | "signup"; onMode?: (mode: "signin" | "signup") => void; children: React.ReactNode; footer?: React.ReactNode }) {
+  const device = useDevice();
+  return device === "phone" ? <PhoneAuthShell {...props} /> : <DesktopAuthShell {...props} />;
+}
+
+function PhoneAuthShell({ brand, mode, onMode, children, footer }: { brand: Brand; mode?: "signin" | "signup"; onMode?: (mode: "signin" | "signup") => void; children: React.ReactNode; footer?: React.ReactNode }) {
+  const intro = Boolean(mode);
+  return (
+    <div className="relative flex h-full flex-col overflow-y-auto overscroll-contain bg-deep-navy text-white">
+      <div aria-hidden className="pointer-events-none fixed inset-0 bg-[radial-gradient(34rem_26rem_at_80%_-8%,rgb(99_91_223/0.75),transparent_70%),radial-gradient(28rem_22rem_at_-10%_30%,rgb(59_54_168/0.55),transparent_70%)]" />
+      <header className={cn("relative z-10 grid justify-items-center gap-3 px-6 pt-[max(2.25rem,calc(env(safe-area-inset-top)+1rem))] text-center transition-all duration-300", intro ? "pb-10" : "pb-6")}>
+        <div className="grid size-20 place-items-center rounded-[1.6rem] bg-white/10 shadow-[0_8px_40px_-8px_rgb(99_91_223/0.9)] ring-1 ring-white/20 backdrop-blur"><Wordmark tenant tone="reverse" height={intro ? 20 : 18} /></div>
+        {intro ? (
+          <>
+            <h1 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.025em]">{brand?.headline ? brand.headline : <>{TAGLINE[0]}<br /><span className="text-[#B7B2FF]">{TAGLINE[2]}</span></>}</h1>
+            {brand?.message && <p className="max-w-xs text-sm text-white/70">{brand.message}</p>}
+          </>
+        ) : <p className="text-sm font-medium text-white/80">Secure sign-in</p>}
+      </header>
+      <main className="relative z-10 mt-auto flex min-h-[62%] flex-col rounded-t-[2rem] bg-background px-5 pt-3 text-fg shadow-[0_-18px_48px_-12px_rgb(0_0_0/0.55)] animate-[auth-rise_0.35s_ease-out]">
+        <span aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border-strong" />
+        {mode && onMode && <div className="mb-5"><ModeSwitch mode={mode} onMode={onMode} block /></div>}
+        <div className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col gap-5 pb-4">{children}</div>
+        <footer className="mx-auto grid w-full max-w-[26rem] gap-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-center text-xs text-fg-muted">
+          {footer}
+          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Every sign-in is recorded.</p>
+          <PoweredByVardren />
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function DesktopAuthShell({ brand, mode, onMode, children, footer }: { brand: Brand; mode?: "signin" | "signup"; onMode?: (mode: "signin" | "signup") => void; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="grid h-full overflow-y-auto bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <BrandPanel brand={brand} />
-      <main className="relative flex min-h-full min-w-0 flex-col">
-        <MobileHero brand={brand} />
-        <div className="relative z-10 -mt-6 flex flex-1 flex-col rounded-t-[28px] bg-background px-5 pb-8 pt-6 shadow-[0_-12px_32px_-12px_rgb(0_0_0/0.35)] sm:px-8 lg:mt-0 lg:rounded-none lg:px-12 lg:pt-10 lg:shadow-none">
-          <div className="hidden items-center justify-end lg:flex">{mode && onMode && <ModeSwitch mode={mode} onMode={onMode} />}</div>
-          {mode && onMode && <div className="mb-6 lg:hidden"><ModeSwitch mode={mode} onMode={onMode} block /></div>}
-          <div className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col justify-center gap-6 lg:py-8">{children}</div>
-          <footer className="mx-auto mt-8 grid w-full max-w-[26rem] gap-2 text-center text-xs text-fg-muted">
-            {footer}
-            <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Secure access for authorised personnel. Every sign-in is recorded.</p>
-          </footer>
+      <main className="relative flex min-h-full min-w-0 flex-col items-center justify-center bg-[radial-gradient(40rem_28rem_at_100%_0%,rgb(99_91_223/0.10),transparent_70%)] p-6 lg:p-12">
+        <div className="soft-card flex w-full max-w-[30rem] flex-col gap-6 p-8 xl:p-10">
+          {mode && onMode && <div className="flex justify-center"><ModeSwitch mode={mode} onMode={onMode} /></div>}
+          <div className="flex w-full flex-col gap-6">{children}</div>
         </div>
+        <footer className="mt-6 grid w-full max-w-[30rem] gap-2 text-center text-xs text-fg-muted">
+          {footer}
+          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Secure access for authorised personnel. Every sign-in is recorded.</p>
+        </footer>
       </main>
     </div>
   );
@@ -99,20 +136,6 @@ function OpsPreview() {
 }
 
 /** Phones and tablets: a short brand band. The form sheet overlaps its lower edge. */
-function MobileHero({ brand }: { brand: Brand }) {
-  return (
-    <div className="relative overflow-hidden bg-[#0F0F12] px-5 pb-12 pt-6 text-white sm:px-8 lg:hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(28rem_16rem_at_100%_0%,rgb(99_91_223/0.5),transparent_70%)]" />
-      <div className="relative z-10 grid gap-5">
-        <Wordmark tenant tone="reverse" height={24} />
-        <p className="text-[1.35rem] font-semibold leading-tight tracking-[-0.02em]">
-          {brand?.headline ? brand.headline : <>{TAGLINE[0]} {TAGLINE[1]} <span className="text-[#A5A0F0]">{TAGLINE[2]}</span></>}
-        </p>
-      </div>
-    </div>
-  );
-}
-
 /** Numbered step rail. Completed steps show a tick; the current one is announced. */
 export function StepRail({ labels, current }: { labels: string[]; current: number }) {
   return (
