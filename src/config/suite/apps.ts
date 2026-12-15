@@ -126,7 +126,7 @@ export const apps: App[] = [
   ] },
   { id: "workplace", name: "My Workplace", group: "people", icon: "Briefcase", description: "Your shifts, leave, absence, payslips, training, documents and HR requests.", needs: [], nav: [
     v("home", "Home", "dashboard"),
-    c("shifts", "My shifts", "shifts"),
+    v("shifts", "My calendar", "my-calendar"),
     c("attendance", "My attendance", "attendance"),
     c("leave", "Request leave", "leave-requests"),
     c("absence", "Report absence", "absences"),

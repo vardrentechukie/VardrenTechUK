@@ -16,6 +16,8 @@ import { suite, SuiteError, useLoad, type EmployeeLite, type Row } from "./clien
 import { CollectionView, Page, Panel, RecordDrawer as RecordDrawerLazy } from "./collection-view";
 import { useDirectory } from "./directory";
 import { FieldInput } from "./fields";
+import { Avatar } from "@/components/ui/avatar";
+import { Legend, MonthGrid, MonthNav, DayAgenda, chipStyle, mondayOf, shiftLegend, type CalEvent } from "./calendar";
 
 type Tile = { label: string; value: number | string; tone?: "neutral" | "warning" | "critical" | "success"; to?: { collection?: string; view?: string; statuses?: string[] } };
 export type Go = (target: { collection?: string; view?: string; statuses?: string[] }) => void;
@@ -174,31 +176,66 @@ const monday = (date: Date) => { const copy = new Date(date); copy.setUTCHours(0
 const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function Roster() {
+  const [mode, setMode] = React.useState<"week" | "month">("week");
   const [from, setFrom] = React.useState(() => isoDay(monday(new Date())));
+  const [month, setMonth] = React.useState(() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); });
+  const [selected, setSelected] = React.useState(() => isoDay(new Date()));
   const [siteId, setSiteId] = React.useState("");
   const [pick, setPick] = React.useState<Shift | null>(null);
   const [creating, setCreating] = React.useState(false);
-  const { data, error, loading, reload } = useLoad<RosterData>(() => suite("workforce.roster", { from, days: 7, siteId: siteId || undefined }), `${from}|${siteId}`);
+  const start = mode === "week" ? from : isoDay(new Date(mondayOf(month)));
+  const span = mode === "week" ? 7 : 42;
+  const { data, error, loading, reload } = useLoad<RosterData>(() => suite("workforce.roster", { from: start, days: span, siteId: siteId || undefined }), `${start}|${span}|${siteId}`);
   const days = Array.from({ length: 7 }, (_, index) => isoDay(new Date(Date.parse(from) + index * 86_400_000)));
   const shift = (offset: number) => setFrom(isoDay(new Date(Date.parse(from) + offset * 86_400_000)));
   const nameOf = (id: string | null) => data?.employees.find((person) => person.id === id)?.name ?? "";
-  const gaps = data ? days.flatMap((day) => data.coverage.filter((rule) => (!rule.siteId || !siteId || rule.siteId === siteId) && (!rule.days?.length || rule.days.includes(dayNames[(new Date(day).getUTCDay() + 6) % 7]))).map((rule) => {
-    const covering = data.shifts.filter((item) => item.date === day && item.siteId === rule.siteId && item.status !== "cancelled" && item.employeeId).length;
+  const live = (data?.shifts ?? []).filter((item) => item.status !== "cancelled");
+  const gaps = data && mode === "week" ? days.flatMap((day) => data.coverage.filter((rule) => (!rule.siteId || !siteId || rule.siteId === siteId) && (!rule.days?.length || rule.days.includes(dayNames[(new Date(day).getUTCDay() + 6) % 7]))).map((rule) => {
+    const covering = live.filter((item) => item.date === day && item.siteId === rule.siteId && item.employeeId).length;
     return covering < rule.headcount ? { day, rule, short: rule.headcount - covering } : null;
   }).filter(Boolean) as { day: string; rule: RosterData["coverage"][number]; short: number }[]) : [];
+  const asEvent = (item: Shift): CalEvent => ({ id: item.id, kind: item.employeeId ? "shift" : "open", title: `${item.start}–${item.end}`, sub: item.employeeId ? nameOf(item.employeeId) : "Open shift", shiftKind: item.kind, start: item.date, end: item.date, status: item.status, who: item.employeeId ? nameOf(item.employeeId).split(" ")[0] : "Open", raw: item });
+  const events = live.map(asEvent);
+  const open = (event: CalEvent) => setPick(event.raw as Shift);
+  // Week view rows: everyone with a shift this week, then open shifts.
+  const rowPeople = data ? data.employees.filter((person) => live.some((item) => item.employeeId === person.id)) : [];
+  const today = isoDay(new Date());
+  const weekHours = (id: string) => live.filter((item) => item.employeeId === id).reduce((sum, item) => { const [sh, sm] = item.start.split(":").map(Number); const [eh, em] = item.end.split(":").map(Number); let mins = eh * 60 + em - (sh * 60 + sm); if (mins <= 0) mins += 1440; return sum + mins; }, 0) / 60;
+  const cell = (day: string, list: Shift[]) => (
+    <div key={day} className={cn("grid min-h-14 content-start gap-1 rounded-xl p-1", day === today ? "bg-primary-subtle" : "bg-surface")}>
+      {list.map((item) => <button key={item.id} type="button" onClick={() => setPick(item)} className={cn("truncate rounded-lg px-1.5 py-1 text-left text-2xs font-semibold tabular-nums", chipStyle(asEvent(item)))} title={`${item.start}–${item.end}${item.role ? ` · ${item.role}` : ""}`}>{item.start}–{item.end}</button>)}
+    </div>
+  );
+  const nav = mode === "week"
+    ? <><button type="button" aria-label="Previous week" onClick={() => shift(-7)} className="soft-pill grid size-10 place-items-center"><ChevronLeft className="size-4" /></button><button type="button" onClick={() => setFrom(isoDay(monday(new Date())))} className="soft-pill h-10 min-w-44 px-4 text-sm font-semibold">{new Date(days[0]).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })} – {new Date(days[6]).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</button><button type="button" aria-label="Next week" onClick={() => shift(7)} className="soft-pill grid size-10 place-items-center"><ChevronRight className="size-4" /></button></>
+    : <MonthNav month={month} onChange={(value) => { setMonth(value); setSelected(isoDay(new Date(value))); }} />;
   return (
-    <Page title="Rostering" sub="Week view. Assigning a shift checks qualifications, licence, site, leave, overlaps, rest and weekly hours."
-      actions={<><Button variant="secondary" size="sm" onClick={() => shift(-7)} aria-label="Previous week"><ChevronLeft /></Button><Button variant="secondary" size="sm" onClick={() => setFrom(isoDay(monday(new Date())))}>This week</Button><Button variant="secondary" size="sm" onClick={() => shift(7)} aria-label="Next week"><ChevronRight /></Button>{data?.canManage && <Button onClick={() => setCreating(true)}>New shift</Button>}</>}>
-      {data && data.sites.length > 1 && <select aria-label="Site" className="h-10 w-full max-w-xs rounded-md border border-border-strong bg-surface px-3 text-sm" value={siteId} onChange={(event) => setSiteId(event.target.value)}><option value="">All sites</option>{data.sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select>}
-      {gaps.length > 0 && <div role="status" className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-3 text-sm text-warning-text"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><div>{gaps.length} coverage gap{gaps.length === 1 ? "" : "s"} this week: {gaps.slice(0, 4).map((gap) => `${new Date(gap.day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} ${gap.rule.start}–${gap.rule.end} (${gap.short} short)`).join("; ")}{gaps.length > 4 ? "…" : ""}</div></div>}
-      {error ? <EmptyState title="The roster could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> :
-        <div className="grid gap-2 overflow-x-auto md:grid-cols-7">{days.map((day) => {
-          const list = (data?.shifts ?? []).filter((item) => item.date === day).sort((a, b) => a.start.localeCompare(b.start));
-          return <section key={day} aria-label={day} className="grid min-w-44 content-start gap-2 rounded-xl border border-border bg-surface p-2"><h3 className="px-1 text-xs font-semibold text-fg-secondary">{new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</h3>
-            {list.length === 0 && <p className="px-1 text-xs text-fg-muted">No shifts</p>}
-            {list.map((item) => <button key={item.id} type="button" onClick={() => setPick(item)} className={cn("grid gap-0.5 rounded-lg border p-2 text-left text-xs transition-colors hover:bg-surface-hover", item.status === "open" ? "border-warning/50 bg-warning-subtle" : item.status === "cancelled" ? "border-border opacity-60" : "border-border")}>
-              <span className="font-semibold tabular-nums">{item.start}–{item.end}</span><span className="text-fg-secondary">{item.employeeId ? nameOf(item.employeeId) : "Open shift"}</span><span className="text-fg-muted">{data?.sites.find((site) => site.id === item.siteId)?.name ?? ""}{item.role ? ` · ${item.role}` : ""}</span></button>)}
-          </section>; })}</div>}
+    <Page title="Rostering" sub="Assigning a shift checks qualifications, licence, site, leave, overlaps, rest and weekly hours."
+      actions={<><div role="tablist" aria-label="Calendar view" className="soft-pill flex p-1">{(["week", "month"] as const).map((value) => <button key={value} role="tab" type="button" aria-selected={mode === value} onClick={() => setMode(value)} className={cn("h-8 rounded-full px-4 text-sm font-medium capitalize", mode === value ? "bg-primary text-primary-foreground" : "text-fg-secondary")}>{value}</button>)}</div>{nav}{data?.canManage && <Button onClick={() => setCreating(true)}>New shift</Button>}</>}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Legend items={shiftLegend.filter((item) => ["Day", "Early", "Late", "Night", "Open shift"].includes(item.label))} />
+        {data && data.sites.length > 1 && <select aria-label="Site" className="h-10 rounded-full border border-border-strong bg-surface px-4 text-sm" value={siteId} onChange={(event) => setSiteId(event.target.value)}><option value="">All sites</option>{data.sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select>}
+      </div>
+      {gaps.length > 0 && <div role="status" className="flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning-subtle p-3 text-sm text-warning-text"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><div>{gaps.length} coverage gap{gaps.length === 1 ? "" : "s"} this week: {gaps.slice(0, 4).map((gap) => `${new Date(gap.day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} ${gap.rule.start}–${gap.rule.end} (${gap.short} short)`).join("; ")}{gaps.length > 4 ? "…" : ""}</div></div>}
+      {error ? <EmptyState title="The roster could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : mode === "month" ? (
+        <div className="grid gap-4 lg:grid-cols-[1fr_20rem]"><MonthGrid month={month} events={events} selected={selected} onSelect={setSelected} onPick={open} /><DayAgenda day={selected} events={events} onPick={open} /></div>
+      ) : (
+        <div className="soft-card overflow-x-auto p-2 sm:p-3">
+          <div className="grid min-w-[44rem] gap-1" style={{ gridTemplateColumns: "9rem repeat(7, minmax(0, 1fr))" }}>
+            <div />
+            {days.map((day) => <div key={day} className={cn("rounded-xl py-1.5 text-center text-xs font-semibold", day === today ? "bg-primary text-primary-foreground" : "text-fg-secondary")}>{new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" })}</div>)}
+            {rowPeople.length === 0 && live.filter((item) => !item.employeeId).length === 0 && <p className="col-span-8 p-4 text-sm text-fg-muted">No shifts this week.</p>}
+            {rowPeople.map((person) => <React.Fragment key={person.id}>
+              <div className="flex items-center gap-2 rounded-xl bg-surface p-2"><Avatar name={person.name} size={28} /><div className="min-w-0"><p className="truncate text-xs font-semibold">{person.name}</p><p className="text-2xs text-fg-muted">{Math.round(weekHours(person.id) * 10) / 10}h</p></div></div>
+              {days.map((day) => cell(day, live.filter((item) => item.employeeId === person.id && item.date === day).sort((a, b) => a.start.localeCompare(b.start))))}
+            </React.Fragment>)}
+            {live.some((item) => !item.employeeId) && <>
+              <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-2 text-xs font-semibold text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">Open shifts</div>
+              {days.map((day) => cell(day, live.filter((item) => !item.employeeId && item.date === day).sort((a, b) => a.start.localeCompare(b.start))))}
+            </>}
+          </div>
+        </div>
+      )}
       {pick && data && <AssignDrawer shift={pick} data={data} onClose={() => setPick(null)} onDone={() => { setPick(null); reload(); }} />}
       {creating && <Drawer open onOpenChange={(open) => !open && setCreating(false)}><DrawerContent title="New shift" className="max-w-xl"><div className="overflow-y-auto p-5"><NewShift onDone={() => { setCreating(false); reload(); }} /></div></DrawerContent></Drawer>}
     </Page>

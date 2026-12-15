@@ -18,6 +18,7 @@ import { suite, useLoad, type SuiteApps } from "./client";
 import { DirectoryProvider } from "./directory";
 import { CollectionView, Page } from "./collection-view";
 import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Roster, Sites, Tiles, Timesheets, type Go } from "./views";
+import { MyCalendar } from "./calendar";
 import { HomeView, navIdFor } from "./home";
 import { iconFor } from "./icons";
 
@@ -214,6 +215,7 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view:
     case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles app={app.id} go={inApp} title={`${app.name}`} sub={app.description} />;
     case "employees": return <Employees />;
     case "roster": return <Roster />;
+    case "my-calendar": return <MyCalendar />;
     case "compliance-matrix": return <ComplianceMatrix />;
     case "compliance-audit": return <ComplianceMatrix gapsOnly title="Audit preparation: gaps and expiries" />;
     case "pipeline": return <Pipeline />;

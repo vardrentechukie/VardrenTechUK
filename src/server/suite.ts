@@ -329,6 +329,30 @@ async function afterTransition(ctx: Context, col: Collection, row: RecordRow, no
 }
 
 
+
+// ------------------------------------------------------------------ my calendar
+/** Everything on one person's calendar for a date range: their shifts, leave and booked training. Only their own, whoever asks. */
+async function calendarMine(ctx: Context, raw: unknown) {
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.number().int().min(1).max(42).default(35) }).parse(raw);
+  const me = await myEmployee(ctx);
+  if (!me) return { from: input.from, to: input.from, events: [], linked: false };
+  const to = new Date(Date.parse(input.from) + (input.days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const db = dbOf(ctx);
+  const base = () => db.from("suite_records").select("id, reference, status, site_id, data").eq("organization_id", ctx.organization.id).eq("employee_id", me.id);
+  const [shifts, leave, training] = await Promise.all([
+    base().eq("collection", "shifts").in("status", ["assigned", "confirmed", "completed"]).gte("data->>date", input.from).lte("data->>date", to).limit(200),
+    base().eq("collection", "leave-requests").in("status", ["submitted", "approved"]).lte("data->>startDate", to).gte("data->>endDate", input.from).limit(100),
+    base().eq("collection", "training-records").eq("status", "booked").gte("data->>date", input.from).lte("data->>date", to).limit(100),
+  ]);
+  type R = { id: string; reference: string; status: string; site_id: string | null; data: Record<string, unknown> };
+  const events = [
+    ...((shifts.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "shift", collection: "shifts", title: `${row.data.start}–${row.data.end}`, sub: [String(row.data.kind ?? "Shift"), siteName(ctx, row.site_id)].join(" · "), shiftKind: String(row.data.kind ?? "Day"), start: String(row.data.date), end: String(row.data.date), status: row.status })),
+    ...((leave.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "leave", collection: "leave-requests", title: String(row.data.leaveType ?? "Leave"), sub: row.status === "submitted" ? "Waiting for approval" : "Approved", shiftKind: "", start: String(row.data.startDate), end: String(row.data.endDate ?? row.data.startDate), status: row.status })),
+    ...((training.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "training", collection: "training-records", title: String(row.data.course ?? "Training"), sub: "Booked", shiftKind: "", start: String(row.data.date), end: String(row.data.date), status: row.status })),
+  ];
+  return { from: input.from, to, events, linked: true };
+}
+
 // ------------------------------------------------------------------ email
 /** Tells an employee something by email. Best effort: it never blocks or fails the change that caused it, and never carries record content. */
 async function mail<K extends TemplateId>(ctx: Context, employeeId: string | null | undefined, id: K, data: (person: EmployeeRow, link: (app: string, nav?: string) => string) => TemplateData<K>) {
@@ -737,7 +761,7 @@ async function matrix(ctx: Context) {
 }
 
 async function roster(ctx: Context, raw: unknown) {
-  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.number().int().min(1).max(31).default(7), siteId: uuid.optional() }).parse(raw);
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.number().int().min(1).max(42).default(7), siteId: uuid.optional() }).parse(raw);
   if (!anyCap(ctx, ["workforce.read", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view the roster.");
   const to = new Date(Date.parse(input.from) + (input.days - 1) * 86_400_000).toISOString().slice(0, 10);
   let query = dbOf(ctx).from("suite_records").select("*").eq("organization_id", ctx.organization.id).eq("collection", "shifts").gte("data->>date", input.from).lte("data->>date", to).limit(3000);
@@ -994,6 +1018,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "suite.search": return search(ctx, input);
     case "suite.tasks": return tasks(ctx);
     case "home.overview": return homeOverview(ctx, input);
+    case "calendar.mine": return calendarMine(ctx, input);
     case "suite.catalogue": return catalogue(ctx);
     case "suite.setApp": return setApp(ctx, input);
     case "suite.bootstrap": return bootstrap(ctx);
