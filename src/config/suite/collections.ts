@@ -100,7 +100,7 @@ export const collections: Collection[] = [
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
     transitions: [tr("open", "in-progress", "Pick up", manageHr), tr(["open", "in-progress"], "resolved", "Resolve", manageHr, true), tr("resolved", "open", "Reopen", manageHr, true)],
     title: ["subject"], columns: ["category", "subject"],
-    fields: [pick("category", "Category", ["Pay", "Contract", "Leave", "Personal details", "Policy question", "Other"], true), text("subject", "Subject", true), long("detail", "Details", true)] },
+    fields: [pick("category", "Category", ["Pay", "Contract", "Leave", "Personal details", "Change of address", "Policy question", "Other"], true), text("subject", "Subject", true), long("detail", "Details", true)] },
 
   { id: "offboarding", app: "hr", label: "Leaver", plural: "Offboarding", prefix: "OFF", sensitivity: "hr", read: ["hr.manage"], write: manageHr, employee: "required",
     statuses: st([["notified", "Leaver notified", "warning"], ["in-progress", "Leaving tasks open", "info"], ["completed", "Left", "success"]]), initial: "notified",
