@@ -5,9 +5,8 @@ import { readLimitedBody } from "./http";
 import type { Context } from "./context";
 
 /**
- * Vercel functions reject request bodies over about 4.5 MB, so large files are
- * uploaded by the browser straight to private storage using a short-lived
- * signed URL, then finalised here by reference.
+ * The browser sends large files directly to private storage with a short-lived
+ * signed URL, then finalises them here by reference.
  */
 export const bucket = "vardren-evidence";
 export const directUploadThreshold = 3.5 * 1024 * 1024;

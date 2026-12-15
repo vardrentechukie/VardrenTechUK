@@ -2,6 +2,9 @@ import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins";
 import { getMigrations } from "better-auth/db/migration";
 import { Pool, type QueryResultRow } from "pg";
+import { trustedClientIpHeaders } from "./client-ip.ts";
+import { describeAuthFailure } from "./diagnose.ts";
+import { trustedOrigins } from "./origins.ts";
 
 /**
  * Thin async wrapper around the Postgres pool so server code can run the same
@@ -49,7 +52,7 @@ const privateTables = ["user", "session", "account", "verification", "twoFactor"
   "vardren_recovery", "vardren_limits", "vardren_devices", "vardren_pins", "vardren_session_locks", "vardren_stepups", "vardren_integration_secrets", "vardren_demo_requests"];
 
 export async function createLocalAuth(connectionString: string, secret: string, baseURL: string) {
-  if (secret.length < 48) throw new Error("Local authentication requires a strong, persistent server secret.");
+  if (secret.length < 48) throw new Error(`Local authentication requires a strong, persistent server secret: BETTER_AUTH_SECRET is ${secret.length} characters and needs at least 48.`);
   // Supabase's pooler presents a certificate that is not in Node's default roots.
   const url = new URL(connectionString);
   url.searchParams.delete("sslmode");
@@ -67,7 +70,7 @@ export async function createLocalAuth(connectionString: string, secret: string, 
     baseURL,
     secret,
     database: pool,
-    trustedOrigins: [new URL(baseURL).origin],
+    trustedOrigins: trustedOrigins(baseURL, process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? ""),
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128, revokeSessionsOnPasswordReset: true },
     session: { expiresIn: 8 * 60 * 60, disableSessionRefresh: true, freshAge: 15 * 60, cookieCache: { enabled: false } },
     rateLimit: {
@@ -83,10 +86,10 @@ export async function createLocalAuth(connectionString: string, secret: string, 
       cookiePrefix: "vardren",
       useSecureCookies: secure,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax", path: "/" },
-      // Vercel overwrites this header at the edge, so clients cannot forge it.
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: trustedClientIpHeaders() },
     },
     plugins: [twoFactor({ issuer: "Vardren" })],
+    onAPIError: { onError(error) { const found = describeAuthFailure(error); if (!/^(AUTH_UNKNOWN|DB_DUPLICATE)$/.test(found.code)) console.error(`[auth] ${found.code}: ${found.reason} Fix: ${found.fix}`); } },
   });
   // Every cold start used to re-run all migrations and DDL, which made the first sign-in slow.
   // One cheap query tells us the schema is already in place. Set VARDREN_RUN_MIGRATIONS=1 to force a full run after an upgrade.

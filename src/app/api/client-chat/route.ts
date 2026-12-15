@@ -4,6 +4,7 @@ import { database } from "@/server/database";
 import { verifySameOrigin, HttpError } from "@/server/auth-session";
 import { readLimitedBody } from "@/server/http";
 import { getLocalAuth } from "@/lib/local-auth/server";
+import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 import { countAttempt } from "@/server/rate-limit";
 import { publishedBrand } from "@/server/brand";
 import { sendPush } from "@/server/push";
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       if (body.website) return Response.json({ ok: true }, { headers });
       if (!body.body || !body.clientMsgId) throw new HttpError(400, "Write your message first.");
       const { database: limits } = await getLocalAuth();
-      const visitor = createHash("sha256").update(request.headers.get("x-vercel-forwarded-for") ?? "unknown").digest("hex").slice(0, 24);
+      const visitor = createHash("sha256").update(clientIpForRateLimit(request.headers)).digest("hex").slice(0, 24);
       if (await countAttempt(limits, "client-chat:" + tokenHash.slice(0, 16), 3_600_000) > 60 || await countAttempt(limits, "client-chat-ip:" + visitor, 3_600_000) > 30) throw new HttpError(429, "Too many messages. Try again later.");
       const { data, error: postError } = await db.rpc("chat_post", {
         p_organization_id: found.organization_id, p_channel_id: channel.id, p_sender_kind: "client", p_user_id: null, p_client_id: found.id, p_body: body.body,

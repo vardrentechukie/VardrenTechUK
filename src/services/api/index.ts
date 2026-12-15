@@ -40,7 +40,7 @@ async function rpc<T>(action: string, input: unknown = null, scope?:string, retr
     if(body.details?.code==="STEP_UP_NO_PIN"&&typeof window!=="undefined")window.dispatchEvent(new Event("vardren:set-pin"));
     if(body.details?.code==="DEVICE_LOCKED"&&typeof window!=="undefined")window.dispatchEvent(new Event("vardren:locked"));
     if(response.status===401&&typeof window!=="undefined")window.dispatchEvent(new Event("vardren:session-expired"));
-    throw new Error(body.error ?? "The operation could not be completed.");
+    throw Object.assign(new Error(body.error ?? "The operation could not be completed."), { details: body.details });
   }
   return body.result as T;
 }
@@ -76,6 +76,10 @@ async function finishSignIn(email: string, organizationId?: string): Promise<Wor
   return rpc<WorkspaceSession>("session.bootstrap");
 }
 
+/** Better Auth returns no message when the server itself fails; say so plainly instead of a bare "failed". */
+const authErrorMessage = (error: { message?: string; status?: number }, fallback: string) =>
+  error.message || (error.status && error.status >= 500 ? `${fallback} The server could not complete the request (error ${error.status}). Please try again shortly; if it keeps happening, your administrator can check the server logs.` : fallback);
+
 export const apiServices: VardrenServices = {
   admin:{
     get:()=>rpc("admin.get"),
@@ -87,7 +91,7 @@ export const apiServices: VardrenServices = {
     rotateRecoveryCodes: (password) => rpc("session.rotateRecoveryCodes",{password}),
     async signIn({ email, password, organizationId,rememberMe=false }) {
       const { data, error } = await authClient.signIn.email({ email: email.trim(), password, rememberMe });
-      if (error) throw new Error(error.message ?? "Sign-in failed.");
+      if (error) throw new Error(authErrorMessage(error, "Sign-in failed."));
       if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return { requiresMfa: true };
       return finishSignIn(email, organizationId);
     },
@@ -98,7 +102,7 @@ export const apiServices: VardrenServices = {
     },
     async signUp({ email, password, fullName }) {
       const { error } = await authClient.signUp.email({ email: email.trim(), password, name: fullName.trim() });
-      if (error) throw new Error(error.message ?? "Account setup failed.");
+      if (error) throw new Error(authErrorMessage(error, "Account setup failed."));
       try {
         const recoveryCodes = await rpc<string[]>("session.recoveryCodes");
         return { needsEmailConfirmation: false, recoveryCodes };
@@ -150,9 +154,9 @@ export const apiServices: VardrenServices = {
   references: { allocate: (type, siteId) => rpc("references.allocate",{type,siteId}), async link(from,to,relation="related"){await rpc("links.add",{from,to,relation});}, links: (reference) => rpc("links.list",{reference}) },
   statements: {
     approvalStatus: (reference) => rpc("statements.approvalStatus", reference),
-    async issueApproval(reference) {
-      const result = await rpc<{ token: string; expires: string }>("statements.issueApproval", reference);
-      return { url: new URL("/statement/approve#" + result.token, window.location.origin).toString(), expires: result.expires };
+    async issueApproval(reference, recipient) {
+      const result = await rpc<{ token: string; expires: string; emailed?: boolean }>("statements.issueApproval", recipient?.email ? { reference, email: recipient.email, name: recipient.name } : reference);
+      return { url: new URL("/statement/approve#" + result.token, window.location.origin).toString(), expires: result.expires, emailed: result.emailed };
     },
   },
   evidence: {
