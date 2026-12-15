@@ -23,7 +23,7 @@ export function MobileHeader({ site, connectivity, unread, officer, duty, onSite
   const ConnIcon = connectivity === "offline" ? WifiOff : connectivity === "syncing" ? RefreshCw : Wifi;
   const d = dutyLabel[duty];
   return (
-    <header className={cn("soft-panel mx-2 mt-[max(env(safe-area-inset-top),0.5rem)] text-fg", className)}>
+    <header className={cn("soft-panel mx-2 mt-[calc(env(safe-area-inset-top)+0.5rem)] text-fg", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
         {logo&&<img src={logo} alt="Organisation logo" className="max-h-7 max-w-16 object-contain"/>}
         <Wordmark tenant tone="auto" height={18} />

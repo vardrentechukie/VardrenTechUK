@@ -69,7 +69,7 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const item = app ? app.nav.find((entry) => entry.id === place.nav) ?? app.nav[0] : null;
   return (
     <DirectoryProvider home={data}>
-      <div className="flex min-h-0 flex-1 gap-3 p-0 md:p-3">
+      <div className="flex min-h-0 flex-1 gap-3 p-0 pt-[env(safe-area-inset-top)] md:p-3">
         <Rail data={data} app={app} go={go} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <TopBar data={data} app={app} item={item} go={go} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} />
@@ -108,7 +108,7 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
     ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
     : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
   return (
-    <header className="soft-panel safe-top flex min-h-14 items-center gap-2 rounded-none px-3 py-2 md:rounded-[var(--radius-2xl)]">
+    <header className="soft-panel relative flex min-h-14 items-center gap-2 rounded-none px-3 py-2 md:rounded-[var(--radius-2xl)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app?.name ?? data.organization.name}</div></div>
       <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] md:flex">
         {pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", pill.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{pill.label}</button>)}
@@ -139,7 +139,7 @@ function MobileBar({ data, app, go, chrome, onApps }: { data: SuiteApps; app: Ap
   const workplace = data.apps.find((entry) => entry.id === "workplace");
   const tab = (label: string, Icon: React.ElementType, on: boolean, run: () => void, badge = 0) => <button key={label} type="button" onClick={run} aria-current={on ? "page" : undefined} className={cn("relative flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-2xs font-medium transition-all", on ? "bg-surface-raised text-primary shadow-xs" : "text-fg-muted")}><Icon className="size-5" />{label}{badge > 0 && <span className="absolute right-3 top-1 size-2 rounded-full bg-primary" />}</button>;
   return (
-    <nav aria-label="Main" className="soft-panel safe-bottom fixed inset-x-3 bottom-3 z-30 flex gap-1 p-1.5 md:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+    <nav aria-label="Main" className="soft-panel fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex gap-1 p-1.5 md:hidden">
       {tab("Home", Home, !app, () => go(null))}
       {workplace && tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "home"))}
       {tab("Apps", LayoutGrid, !!app && app.id !== "workplace", onApps)}

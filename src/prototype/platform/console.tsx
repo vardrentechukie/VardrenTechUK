@@ -154,7 +154,7 @@ export function PlatformConsole() {
 
 function Shell({ children, nav, admin, theme, toggle }: { children: React.ReactNode; nav?: React.ReactNode; admin?: string; theme: string; toggle: () => void }) {
   return (
-    <div className="flex h-dvh gap-3 p-0 text-fg md:p-3">
+    <div className="flex h-dvh gap-3 p-0 pt-[env(safe-area-inset-top)] text-fg md:p-3">
       <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
         <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
         <div className="flex-1 p-2">{nav}</div>
@@ -162,7 +162,7 @@ function Shell({ children, nav, admin, theme, toggle }: { children: React.ReactN
           <button onClick={toggle} className="soft-pill flex h-9 items-center gap-2 px-3 text-left hover:text-fg">{theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} {theme === "dark" ? "Light" : "Dark"} theme</button></div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="soft-panel safe-top flex h-14 items-center gap-2 rounded-none px-3 md:hidden"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
+        <div className="soft-panel flex h-14 items-center gap-2 rounded-none px-3 md:hidden"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
         {nav && <div className="overflow-x-auto px-2 md:hidden [&>nav]:grid-flow-col [&>nav]:auto-cols-fr">{nav}</div>}
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto md:soft-panel">{children}</main>
       </div>
