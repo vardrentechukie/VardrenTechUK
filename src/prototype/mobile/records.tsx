@@ -47,7 +47,7 @@ export function IntelFeed() {
       <Body>
         <Chips value={f} onChange={setF} options={[{ id: "all", label: "Feed" }, { id: "alerts", label: "Alerts" }, ...(s.can("intel.approve") ? [{ id: "pending" as const, label: "Pending approval", count: s.intel.filter((x) => x.status === "pending").length }] : [])]} />
         {list.map((x) => (
-          <button key={x.id} onClick={() => s.nav.push("intel-detail", { id: x.id })} className="grid gap-1 rounded-lg border border-border bg-surface p-3.5 text-left hover:border-border-strong">
+          <button key={x.id} onClick={() => s.nav.push("intel-detail", { id: x.id })} className="grid gap-1 soft-card p-3.5 text-left hover:border-border-strong">
             <span className="flex items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-wide text-fg-muted"><span>{x.kind} · <Ref className="normal-case">{x.ref}</Ref></span><Timestamp iso={x.at} /></span>
             <span className="font-semibold">{x.title}</span>
             <span className="line-clamp-2 text-sm text-fg-secondary">{x.body}</span>
@@ -70,7 +70,7 @@ export function IntelDetail() {
       <Body>
         <h2 className="text-lg font-semibold">{x.title}</h2>
         <div className="flex flex-wrap gap-1"><InfoStatusBadge status={x.info} /><Badge tone="outline">Grade {x.grade}</Badge>{x.status === "pending" ? <Badge tone="warning">Pending approval</Badge> : x.status === "approved" ? <Badge tone="success">Approved</Badge> : <Badge tone="neutral">Rejected</Badge>}{x.restricted && <RestrictionBadge level="restricted" />}</div>
-        <p className="whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-md leading-relaxed">{x.body}</p>
+        <p className="whitespace-pre-wrap soft-card p-4 text-md leading-relaxed">{x.body}</p>
         <Group>
           <KV k="Source" v={x.source} /><KV k="Grade" v={`${x.grade} (source reliability / information assessment)`} /><KV k="Recorded" v={<Timestamp iso={x.at} withDate className="text-sm text-fg" />} />
           <KV k="Review / expiry" v={x.expires} /><KV k="Distribution" v={x.distribution} />
@@ -96,7 +96,7 @@ export function Exclusions() {
       <Body>
         <Chips value={f} onChange={setF} options={[{ id: "active", label: "Active" }, { id: "pending", label: "Pending" }, { id: "expired", label: "Expired" }]} />
         {D.exclusions.filter((e) => (f === "expired" ? e.status === "expired" || e.status === "cancelled" : e.status === f)).map((e) => (
-          <button key={e.id} onClick={() => s.nav.push("exclusion", { id: e.id })} className="grid gap-1 rounded-lg border border-border bg-surface p-3.5 text-left hover:border-border-strong">
+          <button key={e.id} onClick={() => s.nav.push("exclusion", { id: e.id })} className="grid gap-1 soft-card p-3.5 text-left hover:border-border-strong">
             <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Exclusion · <Ref className="normal-case">{e.ref}</Ref></span>
             <span className="font-semibold">{e.subject}</span>
             <span className="text-sm text-fg-secondary">{e.scope.join(", ")}</span>

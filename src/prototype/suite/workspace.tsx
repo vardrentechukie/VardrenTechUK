@@ -22,7 +22,7 @@ import { HomeView, navIdFor } from "./home";
 import { iconFor } from "./icons";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
-export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onMobile: () => void; onSignOut: () => void };
+export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
 type Place = { app: string | null; nav: string };
 type NavTo = (app: string | null, nav?: string) => void;
 const groups: AppGroup[] = ["security", "people", "business"];
@@ -123,7 +123,6 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
             {(pwa.canInstall || pwa.ios) && <DropdownMenuItem onSelect={() => { if (pwa.canInstall) void pwa.install(); else toast({ title: "Install Vardren on this device", description: "Tap the Share button, then Add to Home Screen." }); }}>Install the app</DropdownMenuItem>}
             {(pwa.push === "on" || pwa.push === "off" || pwa.push === "blocked") && <DropdownMenuItem onSelect={() => { void pwa.togglePush().then((message) => toast({ title: "Alerts", description: message })); }}>{pwa.push === "on" ? "Turn alerts off" : "Turn alerts on"}</DropdownMenuItem>}
             <DropdownMenuItem onSelect={chrome.onProfile}>Profile and account security</DropdownMenuItem>
-            <DropdownMenuItem onSelect={chrome.onMobile}>Mobile workspace</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("vardren:lock"))}>Lock device</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("vardren:set-pin"))}>Set or change PIN</DropdownMenuItem>
             <DropdownMenuItem onSelect={chrome.onSignOut}>Sign out</DropdownMenuItem>

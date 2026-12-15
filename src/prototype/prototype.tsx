@@ -17,7 +17,7 @@ import { onboardingApi } from "./onboarding/api";
 import { ManageApp } from "./manage/manage";
 import { CommandApp } from "./command/command";
 import { PortalApp } from "./portal/portal";
-import { Launcher } from "./launcher";
+import { useDevice } from "@/lib/use-device";
 import { dataSource, services } from "@/services";
 import { EmptyState, ErrorState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
@@ -48,6 +48,20 @@ function Frame() {
     if (id === "portal" && s.portalSection === "Administration") s.setPortalSection("Overview");
     s.setSurface(id);
   };
+  // The right workspace is chosen from the device: phones get the mobile app, wider screens the desktop workspace.
+  // After sign-in (surface "hub") we pick one; afterwards we only switch when the device itself changes (rotation, window resize, a different screen).
+  const device = useDevice();
+  const lastDevice = React.useRef<typeof device | null>(null);
+  const canDesktop = s.can("reports") || s.can("admin") || s.can("ops.supervise") || s.can("command");
+  React.useEffect(() => {
+    const changed = lastDevice.current !== null && lastDevice.current !== device;
+    lastDevice.current = device;
+    if (s.surface === "hub") { go(device === "phone" || !canDesktop ? "mobile" : "portal"); return; }
+    if (!changed) return;
+    if (device === "phone" && s.surface === "portal") go("mobile");
+    else if (device === "desktop" && s.surface === "mobile" && canDesktop) go("portal");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device, s.surface]);
   const leave = () => { void services.session.signOut().catch(() => undefined).finally(() => window.location.reload()); };
   return (
     <div className="flex h-dvh flex-col bg-background text-fg">
@@ -57,7 +71,7 @@ function Frame() {
           ? (s.loadError ? <ErrorState title="Records could not load" body={s.loadError} onRetry={s.retryRecords} /> : <EmptyState title="Loading workspace…" body="Retrieving your organization's records." />)
           : <>
         {s.surface !== "auth" && s.surface !== "onboarding" && <ChatAlerts />}
-        {s.surface === "hub" && <Launcher go={go} />}
+        {s.surface === "hub" && <EmptyState title="Opening your workspace…" body="Choosing the right view for this device." />}
         {s.surface === "auth" && <AuthFlow />}
         {s.surface === "onboarding" && <Onboarding api={onboardingApi} onDone={() => { s.setSurface("hub"); window.location.reload(); }} onLater={() => s.setSurface("hub")} />}
         {s.surface === "mobile" && <MobileStage />}
@@ -73,7 +87,7 @@ function Frame() {
 /* ---------- Mobile ---------- */
 function MobileStage() {
   return (
-    <div className="flex h-full justify-center overflow-hidden bg-surface-sunken lg:p-6">
+    <div className="flex h-full justify-center overflow-hidden bg-background lg:p-6">
       <div className="relative h-full w-full max-w-[430px] overflow-hidden bg-background lg:h-[min(880px,100%)] lg:rounded-[2.4rem] lg:border-[10px] lg:border-deep-navy lg:shadow-2xl">
         <MobileApp />
       </div>

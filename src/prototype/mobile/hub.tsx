@@ -31,7 +31,7 @@ export function RecordsHub() {
     <>
       <ScreenHeader title="Records" subtitle={s.site.name} back={false} />
       <Body>
-        <button type="button" onClick={() => s.nav.push("search")} className="flex h-12 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg-muted"><Search className="size-4" /> Search references, people, vehicles</button>
+        <button type="button" onClick={() => s.nav.push("search")} className="flex h-12 items-center gap-2 soft-card px-3 text-left text-sm text-fg-muted"><Search className="size-4" /> Search references, people, vehicles</button>
         {(mine.length > 0 || drafts.length > 0) && (
           <section className="grid gap-2">
             <SectionTitle>Recent</SectionTitle>

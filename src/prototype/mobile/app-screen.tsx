@@ -51,7 +51,7 @@ export function AppScreen() {
   const selected = subs.find((item) => item.ref === selectedRef);
   if (selected) {
     const values = selected.values;
-    return <><ScreenHeader title={selected.title} subtitle={selected.ref} /><Body><Button variant="secondary" onClick={() => setSelectedRef(null)}>Back to records</Button><p className="text-sm text-fg-muted">{selected.state} · <Timestamp iso={selected.at} withDate /></p>{typeof values.text === "string" ? <div className="whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-sm">{values.text}</div> : <dl className="grid gap-3 rounded-lg border border-border bg-surface p-4">{Object.entries(values).map(([key,value]) => <div key={key}><dt className="text-xs font-semibold text-fg-muted">{key}</dt><dd className="whitespace-pre-wrap break-words text-sm">{typeof value === "object" ? JSON.stringify(value, null, 2) : String(value ?? "—")}</dd></div>)}</dl>}</Body></>;
+    return <><ScreenHeader title={selected.title} subtitle={selected.ref} /><Body><Button variant="secondary" onClick={() => setSelectedRef(null)}>Back to records</Button><p className="text-sm text-fg-muted">{selected.state} · <Timestamp iso={selected.at} withDate /></p>{typeof values.text === "string" ? <div className="whitespace-pre-wrap soft-card p-4 text-sm">{values.text}</div> : <dl className="grid gap-3 soft-card p-4">{Object.entries(values).map(([key,value]) => <div key={key}><dt className="text-xs font-semibold text-fg-muted">{key}</dt><dd className="whitespace-pre-wrap break-words text-sm">{typeof value === "object" ? JSON.stringify(value, null, 2) : String(value ?? "—")}</dd></div>)}</dl>}</Body></>;
   }
   return (
     <>

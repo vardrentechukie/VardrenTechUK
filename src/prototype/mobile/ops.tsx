@@ -71,7 +71,7 @@ export function Briefings() {
       <Body>
         {s.briefings.map((x) => (
           <button key={x.id} onClick={() => { setOpen(x.id); s.setBriefings((bs) => bs.map((y) => (y.id === x.id ? { ...y, read: true } : y))); }}
-            className={cn("grid gap-1.5 rounded-lg border bg-surface p-3.5 text-left hover:border-border-strong", !x.read ? "border-primary" : "border-border")}>
+            className={cn("grid gap-1.5 soft-card border p-3.5 text-left hover:border-border-strong", !x.read ? "border-primary" : "border-border")}>
             <span className="flex flex-wrap items-center gap-1.5">
               {x.mandatory && <Badge tone="warning">Mandatory</Badge>}
               {x.ack ? <Badge tone="success"><Check /> Acknowledged</Badge> : !x.read ? <Badge tone="info">New</Badge> : null}
@@ -119,7 +119,7 @@ export function Handover() {
   if (done) return (
     <>
       <ScreenHeader title="Shift handover" />
-      <Body><div className="grid justify-items-center gap-3 rounded-lg border border-border bg-surface p-6 text-center"><CircleCheck className="size-10 text-success" /><p className="font-semibold">Handover {s.online ? "submitted" : "saved on this device"}</p><Ref>{done}</Ref><p className="text-sm text-fg-muted">The handover is available in saved forms.</p><Button variant="secondary" onClick={() => s.nav.pop()}>Done</Button></div></Body>
+      <Body><div className="grid justify-items-center gap-3 soft-card p-6 text-center"><CircleCheck className="size-10 text-success" /><p className="font-semibold">Handover {s.online ? "submitted" : "saved on this device"}</p><Ref>{done}</Ref><p className="text-sm text-fg-muted">The handover is available in saved forms.</p><Button variant="secondary" onClick={() => s.nav.pop()}>Done</Button></div></Body>
     </>
   );
   return (
@@ -184,7 +184,7 @@ function DemoPatrols() {
               <span className="text-xs text-fg-muted">Tap to simulate NFC or QR scan. Time and location are recorded automatically.</span>
             </button>
           ) : (
-            <div className="grid justify-items-center gap-2 rounded-lg border border-border bg-surface p-6 text-center"><CircleCheck className="size-10 text-success" /><p className="font-semibold">Patrol complete</p><Button variant="secondary" onClick={() => { s.log("Patrol completed", p.name); setActive(null); }}>Close patrol</Button></div>
+            <div className="grid justify-items-center gap-2 soft-card p-6 text-center"><CircleCheck className="size-10 text-success" /><p className="font-semibold">Patrol complete</p><Button variant="secondary" onClick={() => { s.log("Patrol completed", p.name); setActive(null); }}>Close patrol</Button></div>
           )}
           <Group>
             {p.checkpoints.map((c) => (
@@ -213,7 +213,7 @@ function DemoPatrols() {
         {s.patrols.map((x) => {
           const d = x.checkpoints.filter((c) => c.done).length;
           return (
-            <button key={x.id} onClick={() => setActive(x.id)} className="grid gap-2 rounded-lg border border-border bg-surface p-3.5 text-left hover:border-border-strong">
+            <button key={x.id} onClick={() => setActive(x.id)} className="grid gap-2 soft-card p-3.5 text-left hover:border-border-strong">
               <span className="flex items-center justify-between"><span className="font-semibold">{x.name}</span><span className="text-xs text-fg-muted">Due <Timestamp iso={x.due} /></span></span>
               <span className="h-1.5 overflow-hidden rounded-full bg-neutral-subtle"><span className="block h-full bg-primary" style={{ width: `${(d / x.checkpoints.length) * 100}%` }} /></span>
               <span className="text-xs text-fg-muted">{d} of {x.checkpoints.length} checkpoints{d > 0 && d < x.checkpoints.length && " · in progress"}</span>
@@ -293,7 +293,7 @@ export function Safety() {
         {dataSource === "api" ? <LiveSafety /> : <>
         <SectionTitle>Lone worker timer</SectionTitle>
         {timer ? (
-          <div className="grid gap-3 rounded-lg border border-border bg-surface p-4">
+          <div className="grid gap-3 soft-card p-4">
             <div className="flex items-center gap-3"><Timer className="size-8 text-primary" /><div><p className="font-mono text-2xl font-semibold tabular">{String(Math.floor(left / 60)).padStart(2, "0")}:{String(left % 60).padStart(2, "0")}</p><p className="text-xs text-fg-muted">{`until ${s.terms.control.toLowerCase()} is alerted`}</p></div></div>
             <div className="grid grid-cols-2 gap-2"><Button onClick={() => { setTimer(null); toast({ tone: "success", title: "Checked in", description: "Timer stopped. Your check-in is recorded." }); }}><Check /> I&apos;m safe</Button><Button variant="secondary" onClick={() => setTimer((t) => (t ?? Date.now()) + 15 * 60000)}>Extend 15 min</Button></div>
           </div>
@@ -353,7 +353,7 @@ export function Occurrence({portal=false}:{portal?:boolean}) {
   return <>
     {portal?<div className="px-4 pt-5"><h1 className="text-2xl font-semibold">Daily occurrence book</h1><p className="text-sm text-fg-muted">{s.site.name} · entries are recorded online and cannot be edited or deleted</p></div>:<ScreenHeader title="Daily occurrence book" subtitle={`${s.site.name} · recorded online`} />}
     <Body>
-      <fieldset disabled={busy} className="grid gap-2 rounded-lg border border-border bg-surface p-3">
+      <fieldset disabled={busy} className="grid gap-2 soft-card p-3">
         <Chips value={type} onChange={(value)=>{setType(value);requestId.current=null;}} options={["General","Shift","Operational","Incident","Health and safety","Visitor"].map((value)=>({id:value,label:value}))}/>
         <Textarea rows={3} maxLength={10000} value={text} onChange={(event)=>{setText(event.target.value);requestId.current=null;}} placeholder="Record what happened" aria-label="Occurrence entry" />
         <Button loading={busy} disabled={!text.trim()||!s.online} onClick={add}><Plus/> Record entry</Button>
@@ -362,7 +362,7 @@ export function Occurrence({portal=false}:{portal?:boolean}) {
       <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><Field label="Date"><input className="h-10 rounded-md border border-border bg-surface px-3 text-sm" type="date" value={date} onChange={(event)=>setDate(event.target.value)}/></Field><Field label="Search"><SearchField value={query} onValueChange={setQuery} placeholder="Reference, author or text"/></Field><Button variant="secondary" className="self-end" onClick={exportCsv}><Download/> Export CSV</Button></div>
       <Chips value={typeFilter} onChange={setTypeFilter} options={[{id:"all",label:"All types"},...["General","Shift","Operational","Incident","Health and safety","Visitor"].map((value)=>({id:value,label:value}))]}/>
       <p className="text-xs text-fg-muted">Showing {entries.length} matching entries from the latest 1,000 available to your account. Times use this device’s time zone. Corrections are added as new entries.</p>
-      {entries.length?<ol className="grid rounded-lg border border-border bg-surface">{entries.map((entry)=><li key={entry.id} className="grid gap-1 border-b border-border px-3.5 py-3 last:border-0"><div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted"><Timestamp iso={entry.at} withDate/><span>· {entry.by}</span><Badge tone="outline">{entry.type}</Badge>{!entry.siteId&&<Badge tone="warning">Legacy · site unassigned</Badge>}</div><p className="whitespace-pre-wrap text-sm">{entry.text}</p><div className="flex items-center justify-between gap-3"><Ref>{entry.ref??entry.id}</Ref>{entry.siteId===s.siteId&&<Button size="sm" variant="ghost" onClick={()=>{setType("General");setText(`Correction to ${entry.ref??entry.id}: `);requestId.current=null;}}>Add correction</Button>}</div></li>)}</ol>:<p className="text-sm text-fg-muted">No entries match this date and search.</p>}
+      {entries.length?<ol className="grid soft-card">{entries.map((entry)=><li key={entry.id} className="grid gap-1 border-b border-border px-3.5 py-3 last:border-0"><div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted"><Timestamp iso={entry.at} withDate/><span>· {entry.by}</span><Badge tone="outline">{entry.type}</Badge>{!entry.siteId&&<Badge tone="warning">Legacy · site unassigned</Badge>}</div><p className="whitespace-pre-wrap text-sm">{entry.text}</p><div className="flex items-center justify-between gap-3"><Ref>{entry.ref??entry.id}</Ref>{entry.siteId===s.siteId&&<Button size="sm" variant="ghost" onClick={()=>{setType("General");setText(`Correction to ${entry.ref??entry.id}: `);requestId.current=null;}}>Add correction</Button>}</div></li>)}</ol>:<p className="text-sm text-fg-muted">No entries match this date and search.</p>}
     </Body>
   </>;
 }
@@ -380,7 +380,7 @@ export function Crowd() {
     <>
       <ScreenHeader title="Crowd and capacity" subtitle={`${rva.name} · Winter Series night 3`} />
       <Body>
-        <div className="grid gap-2 rounded-lg border border-border bg-surface p-4">
+        <div className="grid gap-2 soft-card p-4">
           <div className="flex items-end justify-between"><div><p className="text-xs text-fg-muted">Venue occupancy</p><p className="font-mono text-3xl font-semibold tabular">{total.toLocaleString("en-GB")}</p></div><p className="text-sm text-fg-muted">of {cap.toLocaleString("en-GB")} licensed</p></div>
           <div className="h-3 overflow-hidden rounded-full bg-neutral-subtle"><div className={cn("h-full", pct > 95 ? "bg-critical" : pct > 85 ? "bg-warning" : "bg-primary")} style={{ width: `${Math.min(100, pct)}%` }} /></div>
           <p className="text-xs text-fg-muted">{pct}% · ingress paused at Gate B (event control 21:30)</p>

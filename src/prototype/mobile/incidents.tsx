@@ -46,7 +46,7 @@ export function IncidentList() {
 export function IncidentCard({ i }: { i: Incident }) {
   const s = useVardren();
   return (
-    <button onClick={() => s.nav.push("incident", { id: i.id })} className="relative grid gap-1 rounded-lg border border-border bg-surface p-3.5 text-left hover:border-border-strong">
+    <button onClick={() => s.nav.push("incident", { id: i.id })} className="relative grid gap-1 soft-card p-3.5 text-left hover:border-border-strong">
       <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full", i.priority === "critical" ? "bg-critical" : i.priority === "urgent" ? "bg-warning" : "bg-transparent")} />
       <span className="flex items-center gap-2 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{i.category} · {i.sub}</span>
       <span className="font-semibold">{i.title}</span>
@@ -346,7 +346,7 @@ export function IncidentNew() {
         {step === 2 && (
           <div className="grid gap-3">
             {persons.fields.map((p, k) => (
-              <div key={p.id} className="grid gap-3 rounded-lg border border-border bg-surface-sunken p-3">
+              <div key={p.id} className="grid gap-3 soft-card-sunken p-3">
                 <div className="flex items-center justify-between"><span className="text-2xs font-semibold uppercase text-fg-muted">Person {k + 1}</span><button type="button" aria-label="Remove person" onClick={() => persons.remove(k)} className="grid size-8 place-items-center rounded-sm hover:bg-surface-hover"><Trash2 className="size-4" /></button></div>
                 <Controller control={control} name={`persons.${k}.role`} render={({ field }) => <div className="flex flex-wrap gap-1.5">{["Subject", "Victim", "Witness", "Staff", "Other"].map((r) => <button type="button" key={r} onClick={() => field.onChange(r)} aria-pressed={field.value === r} className={cn("min-h-9 rounded-md border px-3 text-sm", field.value === r ? "border-primary bg-primary-subtle" : "border-border bg-surface")}>{r}</button>)}</div>} />
                 <Textarea {...register(`persons.${k}.description`)} placeholder="Name if known, description, clothing" aria-label={`Person ${k + 1} description`} />
@@ -381,7 +381,7 @@ export function IncidentNew() {
         {step === 7 && (
           <div className="grid gap-3">
             {witnesses.fields.map((w, k) => (
-              <div key={w.id} className="grid gap-2 rounded-lg border border-border bg-surface-sunken p-3">
+              <div key={w.id} className="grid gap-2 soft-card-sunken p-3">
                 <Input {...register(`witnesses.${k}.name`)} placeholder="Witness name" aria-label="Witness name" />
                 <Input {...register(`witnesses.${k}.contact`)} placeholder="Contact (restricted)" aria-label="Witness contact" />
               </div>
@@ -409,7 +409,7 @@ export function IncidentNew() {
               <KV k="Category" v={`${v.category} · ${v.sub}`} /><KV k="Priority" v={<PriorityBadge priority={v.priority} />} /><KV k="When" v={v.occurred.replace("T", " ")} mono /><KV k="Where" v={`${v.zone}, ${v.exact}`} />
               <KV k="Persons" v={v.persons.length || "None"} /><KV k="Witnesses" v={v.witnesses.length || "None"} /><KV k="Police" v={v.police ? v.policeRef || "Yes" : "No"} /><KV k="Outcome" v={v.outcome} />
             </Group>
-            <div className="rounded-lg border border-border bg-surface p-3 text-sm">{v.narrative}</div>
+            <div className="soft-card p-3 text-sm">{v.narrative}</div>
             <p className="text-xs text-fg-muted">Submitting sends this report to your supervisor for review. {!s.online && "You are offline: it will be saved on this device and queued."}</p>
           </div>
         )}

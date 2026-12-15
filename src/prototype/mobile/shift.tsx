@@ -90,14 +90,14 @@ export function ShiftFolder() {
         {waiting.length > 0 && (
           <section className="grid min-w-0 gap-2">
             <SectionTitle>Waiting on someone else · {waiting.length}</SectionTitle>
-            <ul className="min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">{waiting.map((d) => <Row key={d.id} d={d} />)}</ul>
+            <ul className="min-w-0 divide-y divide-border overflow-hidden soft-card">{waiting.map((d) => <Row key={d.id} d={d} />)}</ul>
           </section>
         )}
         <section className="grid min-w-0 gap-2">
           <SectionTitle>Submitted this {s.terms.shift.toLowerCase()} · {done.length}</SectionTitle>
-          <ul className="min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">{done.map((d) => <Row key={d.id} d={d} />)}</ul>
+          <ul className="min-w-0 divide-y divide-border overflow-hidden soft-card">{done.map((d) => <Row key={d.id} d={d} />)}</ul>
         </section>
-        <button onClick={() => s.nav.push("notebook")} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3.5 text-left hover:border-border-strong">
+        <button onClick={() => s.nav.push("notebook")} className="flex items-center gap-3 soft-card p-3.5 text-left hover:border-border-strong">
           <NotebookPen className="size-5 text-fg-muted" /><span className="flex-1"><span className="block text-sm font-semibold">Pocket notebook</span><span className="text-xs text-fg-muted">{nbToday} entries this {s.terms.shift.toLowerCase()}</span></span><ChevronRight className="size-4 text-fg-muted" />
         </button>
         <Button size="lg" variant="secondary" onClick={() => setEndOpen(true)} disabled={s.duty === "off-duty"}><LogOut /> {s.duty === "off-duty" ? `${s.terms.shift} ended` : `End ${s.terms.shift.toLowerCase()}`}</Button>

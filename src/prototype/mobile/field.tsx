@@ -44,9 +44,9 @@ export function ClockCard() {
   const [breakMinutes, setBreakMinutes] = React.useState("0");
   const [, tick] = React.useState(0);
   React.useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(id); }, []);
-  if (error) return <p className="rounded-lg border border-border bg-surface p-3 text-sm text-fg-muted">Clocking is unavailable: {error}</p>;
+  if (error) return <p className="soft-card p-3 text-sm text-fg-muted">Clocking is unavailable: {error}</p>;
   if (!data) return null;
-  if (!data.linked) return <p className="rounded-lg border border-border bg-surface p-3 text-sm text-fg-muted">Clocking in needs an employee record linked to your account. Ask HR to link it.</p>;
+  if (!data.linked) return <p className="soft-card p-3 text-sm text-fg-muted">Clocking in needs an employee record linked to your account. Ask HR to link it.</p>;
   const open = data.open;
   const clockIn = async () => {
     if (!s.online) { toast({ tone: "critical", title: "No connection", description: "Clocking in needs a connection so the server records the time." }); return; }
@@ -60,7 +60,7 @@ export function ClockCard() {
     catch (caught) { toast({ tone: "critical", title: "Not clocked out", description: problem(caught) }); } finally { setBusy(false); }
   };
   return (
-    <div className="grid gap-3 rounded-lg border border-border bg-surface p-4">
+    <div className="grid gap-3 soft-card p-4">
       <div className="flex items-center gap-3">
         <Clock className="size-7 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -242,7 +242,7 @@ export function LivePatrols() {
       <Body>
         {error ? <EmptyState title="Patrols could not be loaded" body={error} /> : !data ? <p className="text-sm text-fg-muted">Loading…</p> : !data.routes.length ? <EmptyState title="No patrol routes for this site" body="A supervisor sets up routes and checkpoints in Patrols & Response." /> :
           data.routes.map((route) => (
-            <div key={route.id} className="grid gap-2 rounded-lg border border-border bg-surface p-3.5">
+            <div key={route.id} className="grid gap-2 soft-card p-3.5">
               <span className="flex items-center justify-between gap-2"><span className="flex items-center gap-2 font-semibold"><Route className="size-4 text-primary" />{route.name}</span><Badge tone="neutral">{route.checkpoints} checkpoints</Badge></span>
               {route.instructions && <span className="text-sm text-fg-secondary">{route.instructions}</span>}
               <Button size="sm" disabled={busy || !route.checkpoints} onClick={() => start(route.id)}><ScanLine /> Start patrol{route.estimatedMinutes ? ` (about ${route.estimatedMinutes} min)` : ""}</Button>
@@ -309,7 +309,7 @@ export function LiveSafety() {
         </div>
       )}
       <SectionTitle>Request a colleague</SectionTitle>
-      {data?.requests.length ? data.requests.map((request) => <p key={request.id} className="flex items-center gap-2 rounded-lg border border-border bg-surface p-3 text-sm"><Users className="size-4 text-primary" /><span className="flex-1">{String(request.data.reason)}</span><Badge tone={request.status === "assigned" ? "info" : "warning"}>{request.status === "assigned" ? "Colleague assigned" : "Requested"}</Badge></p>) : null}
+      {data?.requests.length ? data.requests.map((request) => <p key={request.id} className="flex items-center gap-2 soft-card p-3 text-sm"><Users className="size-4 text-primary" /><span className="flex-1">{String(request.data.reason)}</span><Badge tone={request.status === "assigned" ? "info" : "warning"}>{request.status === "assigned" ? "Colleague assigned" : "Requested"}</Badge></p>) : null}
       <Button variant="secondary" disabled={busy || !data} onClick={() => setAsking(true)}><Users /> Ask control for a colleague</Button>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>

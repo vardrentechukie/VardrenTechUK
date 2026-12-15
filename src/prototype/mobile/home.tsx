@@ -40,7 +40,7 @@ export function Home() {
     <Body className="gap-5">
       <EndShiftDialog open={endOpen} onOpenChange={setEndOpen} />
       {/* Officer and shift */}
-      <section className="rounded-lg border border-border bg-surface">
+      <section className="soft-card">
         <div className="flex items-center gap-3 p-3.5">
           <Avatar name={D.me.name} size={44} />
           <div className="min-w-0 flex-1">
@@ -60,7 +60,7 @@ export function Home() {
         </div>
       </section>
 
-      <button onClick={() => s.nav.push("incident-new")} className="flex min-h-14 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground active:bg-primary-hover"><AlertTriangle className="size-4" /> Report {s.terms.incident.toLowerCase()}</button>
+      <button onClick={() => s.nav.push("incident-new")} className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-primary px-4 text-base font-semibold text-primary-foreground shadow-overlay active:bg-primary-hover"><AlertTriangle className="size-4" /> Report {s.terms.incident.toLowerCase()}</button>
 
       {/* Counters */}
       <div className="grid grid-cols-3 gap-2">
@@ -69,7 +69,7 @@ export function Home() {
           { label: "Unread chat", n: dataSource === "api" ? liveUnread : D.channels.filter((c) => !c.restricted || s.can("ops.supervise") || s.can("command")).reduce((sum, c) => sum + c.unread, 0), Icon: MessagesSquare, go: () => s.nav.push("comms"), warn: false },
           { label: `Active ${s.terms.incidents.toLowerCase()}`, n: mySiteIncidents.length, Icon: AlertTriangle, go: () => s.nav.push("incidents") },
         ].map(({ label, n, Icon, go, sub, warn }: { label: string; n: number; Icon: React.ElementType; go: () => void; sub?: string; warn?: boolean }) => (
-          <button key={label} onClick={go} className={cn("rounded-lg border bg-surface p-3 text-left hover:border-border-strong", warn ? "border-warning" : "border-border")}>
+          <button key={label} onClick={go} className={cn("soft-card border p-3 text-left hover:border-border-strong", warn ? "border-warning" : "border-border")}>
             <Icon className={cn("size-4", warn ? "text-warning-text" : "text-fg-muted")} />
             <p className="mt-1.5 text-xl font-semibold tabular">{n}</p>
             <p className="truncate text-xs text-fg-secondary">{label}{sub ? ` ${sub}` : ""}</p>
@@ -252,7 +252,7 @@ export function SearchScreen() {
           <section className="grid gap-2" aria-live="polite">
             <SectionTitle>{filtered.length} results</SectionTitle>
             {filtered.map((r) => (
-              <button key={r.type + r.ref} onClick={r.locked ? undefined : r.go} disabled={r.locked} className="grid gap-1 rounded-lg border border-border bg-surface p-3 text-left hover:border-border-strong disabled:cursor-not-allowed">
+              <button key={r.type + r.ref} onClick={r.locked ? undefined : r.go} disabled={r.locked} className="grid gap-1 soft-card p-3 text-left hover:border-border-strong disabled:cursor-not-allowed">
                 <span className="flex items-center gap-2 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{r.type.replace(/s$/, "")} · <Ref className="normal-case">{r.ref}</Ref></span>
                 {r.locked ? <span className="flex items-center gap-2 text-sm text-fg-muted"><FileLock2 className="size-4" /> Restricted record. Your role cannot view this.</span> : <>
                   <span className="truncate font-medium">{r.title}</span>
@@ -283,7 +283,7 @@ export function Activity() {
       <Body>
         <section className="grid gap-2">
           <SectionTitle action={<Button size="sm" variant="secondary" onClick={s.flushSync}><RefreshCw /> Sync now</Button>}>Waiting to sync ({s.sync.length})</SectionTitle>
-          {s.sync.length === 0 ? <div className="flex items-center gap-2 rounded-lg border border-border bg-surface p-3 text-sm text-success-text"><Check className="size-4" /> Everything on this device has been received by Vardren.</div> : (
+          {s.sync.length === 0 ? <div className="flex items-center gap-2 soft-card p-3 text-sm text-success-text"><Check className="size-4" /> Everything on this device has been received by Vardren.</div> : (
             <Group>
               {s.sync.map((x) => (
                 <ListRow key={x.id} icon={x.state === "conflict" ? GitMerge : x.state === "failed" ? AlertCircle : Clock3} tone={x.state === "conflict" || x.state === "failed" ? "warning" : undefined}
@@ -363,7 +363,7 @@ export function Profile() {
     <>
       <ScreenHeader title="Profile" back={false} />
       <Body>
-        <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4">
+        <div className="flex items-center gap-3 soft-card p-4">
           <Avatar name={D.me.name} size={52} />
           <div><p className="text-lg font-semibold">{D.me.name}</p><p className="text-sm text-fg-muted">{s.role.name} · <Ref>{D.me.collar}</Ref></p></div>
         </div>

@@ -62,7 +62,7 @@ export function Notebook() {
               <span className={cn("z-10 grid size-10 shrink-0 place-items-center rounded-full border bg-surface", n.state === "finalised" ? "border-border-strong" : "border-dashed border-warning")}>
                 {n.state === "finalised" ? <Lock className="size-4 text-fg-muted" /> : <PenLine className="size-4 text-warning-text" />}
               </span>
-              <button onClick={() => s.nav.push("notebook-entry", { id: n.id })} className="min-w-0 flex-1 rounded-lg border border-border bg-surface p-3 text-left hover:border-border-strong">
+              <button onClick={() => s.nav.push("notebook-entry", { id: n.id })} className="min-w-0 flex-1 soft-card p-3 text-left hover:border-border-strong">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Timestamp iso={n.at} className="text-sm text-fg" />
                   {n.recordedAt !== n.at && <span className="text-2xs text-fg-muted">recorded <Timestamp iso={n.recordedAt} className="text-2xs" /></span>}
@@ -136,7 +136,7 @@ export function NotebookNew() {
         {!structured && <Field label="Category" required>
           <div className="flex flex-wrap gap-1.5">{categories.map((c) => <button key={c} onClick={() => setCategory(c)} aria-pressed={category === c} className={cn("min-h-10 rounded-md border px-3 text-sm", category === c ? "border-primary bg-primary-subtle text-primary-subtle-foreground" : "border-border bg-surface")}>{c}</button>)}</div>
         </Field>}
-        <div className="grid gap-2 rounded-lg border border-border bg-surface p-3">
+        <div className="grid gap-2 soft-card p-3">
           <div className="flex items-center justify-between text-sm"><span className="inline-flex items-center gap-2"><Clock3 className="size-4 text-fg-muted" /> Event time</span><span className="font-mono">{manual ? time : "Now (automatic)"}</span></div>
           <label className="flex items-center justify-between text-sm text-fg-secondary">Event happened earlier<Switch checked={manual} onCheckedChange={setManual} /></label>
           {manual && <Input type="time" className="font-mono" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Event time" />}
@@ -200,7 +200,7 @@ export function NotebookEntry() {
       <ScreenHeader title={n.ref} subtitle={`${n.category} · ${n.state === "finalised" ? "Finalised" : "Draft"}`} />
       <Body>
         {n.state === "finalised" && <div className="flex items-center gap-2 rounded-md bg-neutral-subtle px-3 py-2 text-sm text-neutral-subtle-foreground"><Lock className="size-4" /> Finalised and signed. This entry cannot be edited. Add an amendment to correct it.</div>}
-        <div className="rounded-lg border border-border bg-surface p-4">
+        <div className="soft-card p-4">
           <p className="whitespace-pre-wrap text-md leading-relaxed">{n.text}</p>
         </div>
         <Group>
