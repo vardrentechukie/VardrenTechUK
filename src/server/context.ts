@@ -64,9 +64,18 @@ export async function context(headers: Headers, organizationId?: string) {
   const deviceRow=await local.get<{seen_at:string|number;revoked_at:string|number|null}>("SELECT seen_at,revoked_at FROM vardren_devices WHERE id=? AND organization_id=?",[session.session.id,organization.id]);
   const device=deviceRow?{seen_at:Number(deviceRow.seen_at),revoked_at:deviceRow.revoked_at==null?null:Number(deviceRow.revoked_at)}:undefined;
   const now=Date.now();
-  if((user.twoFactorEnabled&&new Date(user.updatedAt).getTime()>new Date(session.session.createdAt).getTime())||device?.revoked_at||now-new Date(session.session.createdAt).getTime()>settings.security.sessionHours*3600000||(device&&now-device.seen_at>settings.security.idleMinutes*60000)){
+  if((user.twoFactorEnabled&&new Date(user.updatedAt).getTime()>new Date(session.session.createdAt).getTime())||device?.revoked_at||now-new Date(session.session.createdAt).getTime()>settings.security.sessionHours*3600000){
     await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
     throw new HttpError(401,"Your session has expired or was revoked. Sign in again.");
+  }
+  // Idle: a person with a PIN is locked, not signed out, so the app is exactly where they left it after the PIN. Anyone without a PIN is signed out as before.
+  if(device&&now-device.seen_at>settings.security.idleMinutes*60000){
+    const pin=await local.get("SELECT 1 AS x FROM vardren_pins WHERE user_id=?",[user.id]);
+    if(!pin){
+      await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
+      throw new HttpError(401,"Your session has expired or was revoked. Sign in again.");
+    }
+    await local.run("INSERT INTO vardren_session_locks(session_id,user_id,locked_at) VALUES(?,?,?) ON CONFLICT(session_id) DO NOTHING",[session.session.id,user.id,now]);
   }
   if(!device||headers.get("x-vardren-background")!=="1")await local.run("INSERT INTO vardren_devices(id,organization_id,user_id,label,seen_at) VALUES(?,?,?,?,?) ON CONFLICT(id,organization_id) DO UPDATE SET seen_at=EXCLUDED.seen_at",[session.session.id,organization.id,user.id,headers.get("user-agent")?.slice(0,300)??"Browser",now]);
   const officer: Officer = {

@@ -22,6 +22,7 @@ import { isOfficeRole } from "./office-role";
 import { dataSource, services } from "@/services";
 import { EmptyState, ErrorState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
+import { Splash } from "@/components/brand/splash";
 import { persistOperationalWrites } from "./operational-collection";
 
 export function Prototype() {
@@ -72,10 +73,10 @@ function Frame() {
       {dataSource === "api" && s.backendUser && s.surface !== "auth" && <SecureAccess identity={s.backendUser} organisation={String((s.site as { name?: string } | undefined)?.name ?? "")} onUnlocked={s.retryRecords} onSignOut={leave} onSwitchAccount={leave} />}
       <div className="min-h-0 flex-1">
         {dataSource === "api" && s.surface !== "auth" && !s.recordsReady
-          ? (s.loadError ? <ErrorState title="Records could not load" body={s.loadError} onRetry={s.retryRecords} /> : <EmptyState title="Loading workspace…" body="Retrieving your organization's records." />)
+          ? (s.loadError ? <ErrorState title="Records could not load" body={s.loadError} onRetry={s.retryRecords} /> : <Splash message="Loading your workspace" />)
           : <>
         {s.surface !== "auth" && s.surface !== "onboarding" && <ChatAlerts />}
-        {s.surface === "hub" && <EmptyState title="Opening your workspace…" body="Choosing the right view for this device." />}
+        {s.surface === "hub" && <Splash />}
         {s.surface === "auth" && <AuthFlow />}
         {s.surface === "onboarding" && <Onboarding api={onboardingApi} onDone={() => { s.setSurface("hub"); window.location.reload(); }} onLater={() => s.setSurface("hub")} />}
         {s.surface === "mobile" && <MobileStage />}

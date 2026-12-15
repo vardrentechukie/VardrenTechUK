@@ -2,7 +2,7 @@
 import * as React from "react";
 import { Lock } from "lucide-react";
 import { useBrand } from "@/lib/brand-store";
-import { Wordmark, PoweredByVardren } from "@/components/brand/wordmark";
+import { PoweredByVardren } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -12,6 +12,14 @@ import type { StepUpRequest } from "@/lib/step-up";
 
 type Status = { hasPin: boolean; locked: boolean; cooldownUntil: number };
 const IDLE_LOCK_MS = 5 * 60_000;
+const BACKGROUND_LOCK_MS = 30_000;
+
+/** Big time and date, as on a phone lock screen. */
+function LockClock() {
+  const [now, setNow] = React.useState(() => new Date());
+  React.useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 15_000); return () => window.clearInterval(timer); }, []);
+  return <><p className="text-sm font-medium text-white/80">{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p><p className="text-7xl font-light tabular-nums tracking-tight">{now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</p></>;
+}
 
 /**
  * Lock screen, PIN setup and idle auto-lock. The server refuses every data
@@ -58,6 +66,19 @@ export function SecureAccess({ identity, organisation, onUnlocked, onSignOut, on
     events.forEach((name) => window.addEventListener(name, touch, { passive: true }));
     const timer = window.setInterval(() => { if (Date.now() - lastActive.current > IDLE_LOCK_MS) void lockNow(); }, 15_000);
     return () => { events.forEach((name) => window.removeEventListener(name, touch)); window.clearInterval(timer); };
+  }, [status?.hasPin, locked, lockNow]);
+
+  // Like a phone: if the app has been out of sight for a while, it is locked when you come back.
+  React.useEffect(() => {
+    if (!status?.hasPin || locked) return;
+    let hiddenAt = 0;
+    const change = () => {
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > BACKGROUND_LOCK_MS) void lockNow();
+      hiddenAt = 0;
+    };
+    document.addEventListener("visibilitychange", change);
+    return () => document.removeEventListener("visibilitychange", change);
   }, [status?.hasPin, locked, lockNow]);
 
   const unlock = async (pin: string) => {
@@ -110,24 +131,26 @@ export function SecureAccess({ identity, organisation, onUnlocked, onSignOut, on
         </DialogContent>
       </Dialog>
       {locked && (
-        <div role="dialog" aria-modal="true" aria-label="Device locked" className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-brand p-6 text-white">
-          <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-lg bg-surface p-8 text-fg">
-            <Wordmark tenant />
-            <div className="text-center">
-              <Lock className="mx-auto mb-2 size-5 text-primary" />
-              <p className="text-base font-semibold">{identity}</p>
-              <p className="text-sm text-fg-muted">{organisation}</p>
-              {pinMessage ? <p className="mt-2 text-sm text-fg-secondary">{pinMessage}</p> : null}
+        <div role="dialog" aria-modal="true" aria-label="Device locked" className="fixed inset-0 z-[100] flex animate-[lock-in_0.25s_ease-out] flex-col items-center overflow-y-auto bg-deep-navy px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))] text-white">
+          <div aria-hidden className="pointer-events-none fixed inset-0 bg-[radial-gradient(60rem_40rem_at_50%_-10%,#635BDF_0%,transparent_60%),radial-gradient(40rem_30rem_at_90%_100%,#3b36a8_0%,transparent_60%)] opacity-80" />
+          <div className="relative flex w-full max-w-sm flex-1 flex-col items-center justify-between gap-6">
+            <div className="grid justify-items-center gap-1.5 text-center">
+              <Lock className="size-5 text-white/80" aria-hidden />
+              <LockClock />
+              <p className="mt-3 text-base font-semibold">{identity}</p>
+              <p className="text-sm text-white/70">{organisation}</p>
+              {pinMessage ? <p className="mt-1 text-sm text-white/70">{pinMessage}</p> : null}
+              <p className="mt-4 text-lg font-medium">Enter PIN</p>
             </div>
-            <PinKeypad onComplete={unlock} busy={busy} error={error} />
-            <PoweredByVardren />
-            <div className="flex w-full flex-col gap-2 text-sm">
-              <button type="button" className="text-primary hover:underline" onClick={() => setForgot((value) => !value)}>Forgot PIN?</button>
-              {forgot && <p className="text-fg-muted">Sign out and sign in again with your password and authenticator, then set a new PIN from the account menu.</p>}
-              <div className="flex justify-between">
-                <button type="button" className="text-fg-muted hover:underline" onClick={onSwitchAccount}>Switch account</button>
-                <button type="button" className="text-fg-muted hover:underline" onClick={onSignOut}>Sign out</button>
+            <PinKeypad tone="glass" onComplete={unlock} busy={busy} error={error} />
+            <div className="grid w-full justify-items-center gap-3 text-sm">
+              <button type="button" className="text-white/90" onClick={() => setForgot((value) => !value)}>Forgot PIN?</button>
+              {forgot && <p className="text-center text-white/70">Sign out and sign in again with your password and authenticator, then set a new PIN from the account menu.</p>}
+              <div className="flex w-full justify-between text-white/70">
+                <button type="button" onClick={onSwitchAccount}>Switch account</button>
+                <button type="button" onClick={onSignOut}>Sign out</button>
               </div>
+              <PoweredByVardren className="text-white/60" />
             </div>
           </div>
         </div>
