@@ -30,7 +30,8 @@ export function AuthShell(props: { brand: Brand; mode?: "signin" | "signup"; onM
 /** The Vardren app icon, or the organisation's own logo when it has one. */
 function AppMark({ size, className, onlyVardren }: { size: number; className?: string; onlyVardren?: boolean }) {
   const tenant = useBrand();
-  const branded = Boolean(tenant && (tenant.logos.light || tenant.logos.dark));
+  // Vardren's own organisation carries the Vardren wordmark as its logo; that should never replace the app icon. Other companies show their own logo.
+  const branded = Boolean(tenant && (tenant.logos.light || tenant.logos.dark) && !/^vardren/i.test(tenant.appName?.trim() ?? ""));
   if (onlyVardren && branded) return null;
   if (branded) return <div className={cn("grid place-items-center rounded-2xl bg-white/10 px-2 ring-1 ring-white/20 backdrop-blur", className)} style={{ height: size, minWidth: size }}><Wordmark tenant tone="reverse" height={Math.round(size * 0.28)} /></div>;
   // eslint-disable-next-line @next/next/no-img-element
