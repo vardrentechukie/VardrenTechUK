@@ -30,14 +30,14 @@ export default function SecurityPage() {
       <Section>
         <div className="grid gap-6 md:grid-cols-2">
           {areas.map(({ icon: Icon, title, points }) => (
-            <section key={title} className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+            <section key={title} className="rounded-2xl border border-border-strong bg-white p-7 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="flex size-10 items-center justify-center rounded-xl bg-(--blue-50) text-(--vardren-signal-blue)"><Icon className="size-5" aria-hidden /></span>
                 <h2 className="text-xl font-semibold text-(--vardren-midnight-navy)">{title}</h2>
               </div>
               <ul className="mt-5 grid gap-3">
                 {points.map((point) => (
-                  <li key={point} className="flex gap-3 text-[15px] leading-relaxed text-slate-700"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{point}</li>
+                  <li key={point} className="flex gap-3 text-[15px] leading-relaxed text-fg-secondary"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{point}</li>
                 ))}
               </ul>
             </section>
@@ -49,7 +49,7 @@ export default function SecurityPage() {
         <div className="max-w-3xl">
           <div className="flex items-center gap-3"><ClipboardList className="size-6 text-(--vardren-signal-blue)" aria-hidden /><Eyebrow>Good to know</Eyebrow></div>
           <Heading className="mt-3">Honest about what the platform does and doesn’t do.</Heading>
-          <div className="mt-6 grid gap-4 leading-relaxed text-slate-700">
+          <div className="mt-6 grid gap-4 leading-relaxed text-fg-secondary">
             <p>Anyone who can open a conversation can save the files shared in it, so add people to channels and groups with care. Emergency alerts are messages in Vardren. They do not contact the emergency services and are not a monitored alarm.</p>
             <p>Vardren helps your organisation keep and protect its records. It does not replace your own policies, data protection assessments or legal advice.</p>
           </div>

@@ -14,8 +14,8 @@ export function DialogContent({ className, children, hideClose, ...props }: Reac
       <D.Overlay className="fixed inset-0 z-50 bg-overlay" />
       <D.Content
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 grid max-h-[92dvh] gap-4 overflow-y-auto rounded-t-xl border border-border bg-surface p-5 shadow-overlay",
-          "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+          "fixed inset-x-0 bottom-0 z-50 grid max-h-[92dvh] gap-4 overflow-y-auto rounded-t-3xl border border-border bg-surface p-5 shadow-overlay",
+          "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl",
           className,
         )}
         {...props}

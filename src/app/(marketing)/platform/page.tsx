@@ -32,9 +32,9 @@ export default function PlatformPage() {
             ["Desktop portal", "Incidents, the occurrence book, intelligence approvals and chat for supervisors and control rooms."],
             ["Vardren Admin", "Organisation set-up for your administrators: sites, members, roles, retention, integrations and approval rules."],
           ].map(([name, body]) => (
-            <div key={name} className="rounded-2xl border border-slate-200 bg-(--vardren-cloud-grey) p-6">
+            <div key={name} className="rounded-2xl border border-border-strong bg-(--vardren-cloud-grey) p-6">
               <h2 className="text-xl font-semibold text-(--vardren-midnight-navy)">{name}</h2>
-              <p className="mt-2 leading-relaxed text-slate-600">{body}</p>
+              <p className="mt-2 leading-relaxed text-fg-secondary">{body}</p>
             </div>
           ))}
         </div>
@@ -50,12 +50,12 @@ export default function PlatformPage() {
           {order.map((group) => {
             const apps = catalogue.filter((app) => app.group === group);
             return (
-              <section key={group} aria-labelledby={`group-${group}`} className="rounded-2xl border border-slate-200 bg-white p-6">
+              <section key={group} aria-labelledby={`group-${group}`} className="rounded-2xl border border-border-strong bg-white p-6">
                 <h3 id={`group-${group}`} className="text-lg font-semibold text-(--vardren-midnight-navy)">{groupNames[group]}</h3>
-                <p className="mt-1 text-[15px] leading-relaxed text-slate-600">{groupBlurbs[group] ?? ""}</p>
+                <p className="mt-1 text-[15px] leading-relaxed text-fg-secondary">{groupBlurbs[group] ?? ""}</p>
                 <ul className="mt-5 grid gap-2 sm:grid-cols-2">
                   {apps.map(({ id, name, Icon }) => (
-                    <li key={id} className="flex items-center gap-2.5 text-[15px] text-slate-700">
+                    <li key={id} className="flex items-center gap-2.5 text-[15px] text-fg-secondary">
                       <Icon className="size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{name}
                     </li>
                   ))}
@@ -75,7 +75,7 @@ export default function PlatformPage() {
           ].map(([title, body]) => (
             <div key={title}>
               <h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{body}</p>
+              <p className="mt-2 leading-relaxed text-fg-secondary">{body}</p>
             </div>
           ))}
         </div>

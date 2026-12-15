@@ -40,7 +40,7 @@ export function RecordCard({
       href={href}
       onClick={onClick}
       className={cn(
-        "group relative flex w-full gap-3 rounded-lg border border-border bg-surface p-3.5 text-left",
+        "group relative flex w-full gap-3 rounded-2xl border border-border bg-surface-raised p-3.5 shadow-xs text-left",
         interactive && "transition-colors hover:border-border-strong hover:bg-surface-hover/50",
         className,
       )}
@@ -55,7 +55,7 @@ export function RecordCard({
           }[accent])}
         />
       )}
-      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-neutral-subtle text-fg-secondary">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-neutral-subtle text-fg-secondary">
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">

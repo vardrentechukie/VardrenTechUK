@@ -42,7 +42,7 @@ export function Toaster() {
             key={t.id}
             role={t.tone === "critical" ? "alert" : "status"}
             className={cn(
-              "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-border bg-surface-raised p-3 shadow-overlay",
+              "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-border bg-surface-raised p-3.5 shadow-overlay",
               t.tone === "critical" && "border-critical/50",
             )}
           >

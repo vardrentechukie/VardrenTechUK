@@ -12,7 +12,7 @@ export function SelectTrigger({ className, children, ...props }: React.Component
   return (
     <S.Trigger
       className={cn(
-        "flex h-11 w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-surface px-3 text-md text-fg data-[placeholder]:text-fg-muted focus-visible:border-focus sm:h-10 sm:text-sm aria-[invalid=true]:border-critical",
+        "flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface-raised px-3.5 text-md text-fg data-[placeholder]:text-fg-muted focus-visible:border-focus sm:h-10 sm:text-sm aria-[invalid=true]:border-critical",
         className,
       )}
       {...props}
@@ -32,7 +32,7 @@ export function SelectContent({ className, children, ...props }: React.Component
         position="popper"
         sideOffset={4}
         className={cn(
-          "z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-surface-raised shadow-overlay",
+          "z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-overlay",
           className,
         )}
         {...props}

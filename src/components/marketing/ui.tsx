@@ -16,13 +16,13 @@ export function Heading({ children, tone = "light", as: Tag = "h2", className }:
 }
 
 export function Lead({ children, tone = "light", className }: { children: ReactNode; tone?: "light" | "dark"; className?: string }) {
-  return <p className={cn("text-lg leading-relaxed text-pretty", tone === "dark" ? "text-slate-300" : "text-slate-600", className)}>{children}</p>;
+  return <p className={cn("text-lg leading-relaxed text-pretty", tone === "dark" ? "text-white/75" : "text-fg-secondary", className)}>{children}</p>;
 }
 
 const button = {
-  base: "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--vardren-light-blue)",
+  base: "inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--vardren-light-blue)",
   primary: "bg-(--vardren-signal-blue) text-white hover:bg-(--blue-700)",
-  secondaryLight: "border border-slate-300 bg-white text-(--vardren-midnight-navy) hover:border-(--vardren-signal-blue) hover:text-(--vardren-signal-blue)",
+  secondaryLight: "border border-border-strong bg-white text-(--vardren-midnight-navy) hover:border-(--vardren-signal-blue) hover:text-(--vardren-signal-blue)",
   secondaryDark: "border border-white/25 text-white hover:bg-white/10",
 };
 

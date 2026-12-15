@@ -16,7 +16,7 @@ export default function ContactPage() {
           <Eyebrow>Request a demo</Eyebrow>
           <Heading as="h1" className="mt-4">Let’s talk about your operation.</Heading>
           <Lead className="mt-5">Tell us a little about your company and what you’d like to improve. We’ll get back to you to arrange a walkthrough.</Lead>
-          <ul className="mt-8 grid gap-4 text-slate-700">
+          <ul className="mt-8 grid gap-4 text-fg-secondary">
             {["A walkthrough built around your sites and roles", "Answers to your security and data questions", "No obligation, and no sales pressure"].map((item) => (
               <li key={item} className="flex gap-3"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{item}</li>
             ))}

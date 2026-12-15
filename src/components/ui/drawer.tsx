@@ -23,8 +23,8 @@ export function DrawerContent({
       <D.Content
         className={cn(
           "fixed z-50 flex flex-col bg-surface shadow-overlay",
-          side === "right" && "inset-y-0 right-0 w-full max-w-md border-l border-border",
-          side === "bottom" && "inset-x-0 bottom-0 mx-auto max-h-[88dvh] w-full sm:max-w-[430px] rounded-t-xl border-t border-border pb-[env(safe-area-inset-bottom)]",
+          side === "right" && "inset-y-0 right-0 w-full max-w-md rounded-l-3xl border-l border-border",
+          side === "bottom" && "inset-x-0 bottom-0 mx-auto max-h-[88dvh] w-full sm:max-w-[430px] rounded-t-3xl border-t border-border pb-[env(safe-area-inset-bottom)]",
           className,
         )}
         {...props}

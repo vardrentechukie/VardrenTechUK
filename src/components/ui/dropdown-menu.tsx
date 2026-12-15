@@ -10,7 +10,7 @@ export const DropdownMenuGroup = M.Group;
 export function DropdownMenuContent({ className, ...props }: React.ComponentProps<typeof M.Content>) {
   return (
     <M.Portal>
-      <M.Content sideOffset={4} className={cn("z-50 min-w-48 rounded-md border border-border bg-surface-raised p-1 shadow-overlay", className)} {...props} />
+      <M.Content sideOffset={4} className={cn("z-50 min-w-48 rounded-2xl border border-border bg-surface-raised p-1 shadow-overlay", className)} {...props} />
     </M.Portal>
   );
 }
@@ -18,7 +18,7 @@ export function DropdownMenuItem({ className, tone, ...props }: React.ComponentP
   return (
     <M.Item
       className={cn(
-        "flex min-h-9 cursor-default select-none items-center gap-2 rounded-sm px-2.5 text-sm text-fg outline-none data-[highlighted]:bg-surface-hover data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:text-fg-muted",
+        "flex min-h-9 cursor-default select-none items-center gap-2 rounded-lg px-2.5 text-sm text-fg outline-none data-[highlighted]:bg-surface-hover data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:text-fg-muted",
         tone === "critical" && "text-critical-text [&_svg]:text-critical-text",
         className,
       )}

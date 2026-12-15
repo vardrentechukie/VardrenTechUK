@@ -60,7 +60,7 @@ export default function Home() {
               <ButtonLink href="/contact" arrow>Request a demo</ButtonLink>
               <ButtonLink href="/platform" variant="secondaryDark">Explore the platform</ButtonLink>
             </div>
-            <p className="mt-6 text-sm text-slate-400">Rostering, HR, compliance, frontline operations and command and control. For security providers and in-house teams across the UK and Ireland.</p>
+            <p className="mt-6 text-sm text-white/65">Rostering, HR, compliance, frontline operations and command and control. For security providers and in-house teams across the UK and Ireland.</p>
           </div>
           <div className="relative flex flex-col items-center gap-6 lg:items-end">
             <ConsoleMock />
@@ -77,9 +77,9 @@ export default function Home() {
         </div>
         <ul className="mt-12 grid gap-5 md:grid-cols-3">
           {problems.map((item) => (
-            <li key={item.title} className="rounded-2xl border border-slate-200 bg-(--vardren-cloud-grey) p-6">
+            <li key={item.title} className="rounded-2xl border border-border-strong bg-(--vardren-cloud-grey) p-6">
               <h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{item.title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{item.body}</p>
+              <p className="mt-2 leading-relaxed text-fg-secondary">{item.body}</p>
             </li>
           ))}
         </ul>
@@ -93,10 +93,10 @@ export default function Home() {
         </div>
         <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {modules.map(({ icon: Icon, name, body }) => (
-            <li key={name} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <li key={name} className="rounded-2xl border border-border-strong bg-white p-6 shadow-sm">
               <span className="flex size-11 items-center justify-center rounded-xl bg-(--blue-50) text-(--vardren-signal-blue)"><Icon className="size-5" aria-hidden /></span>
               <h3 className="mt-5 text-lg font-semibold text-(--vardren-midnight-navy)">{name}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{body}</p>
+              <p className="mt-2 leading-relaxed text-fg-secondary">{body}</p>
             </li>
           ))}
         </ul>
@@ -113,7 +113,7 @@ export default function Home() {
             <li key={step.n} className="border-t-2 border-(--vardren-signal-blue) pt-5">
               <p className="font-brand text-sm font-extrabold text-(--vardren-signal-blue)">{step.n}</p>
               <h3 className="mt-2 text-xl font-semibold text-(--vardren-midnight-navy)">{step.title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{step.body}</p>
+              <p className="mt-2 leading-relaxed text-fg-secondary">{step.body}</p>
             </li>
           ))}
         </ol>
@@ -125,12 +125,12 @@ export default function Home() {
           <Heading tone="dark" className="mt-3">Prove how fast your team responds. Win the contract.</Heading>
           <Lead tone="dark" className="mt-4">Clients and tender panels ask the same question: when something goes wrong, how quickly does someone answer? Vardren Chat times every alert, check-in and client request, escalates the ones nobody has answered, and turns the evidence into reports you can hand over.</Lead>
         </div>
-        <ul className="mt-10 grid gap-4 text-slate-200 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-4 text-white/75 sm:grid-cols-2 lg:grid-cols-3">
           {["Escalation timers: unanswered alerts, check-ins and client requests escalate to supervisors, then control", "Response-time reports by site and type, as CSV or a branded PDF for tenders and monthly client reviews", "Conversation records as a PDF with exact times, acknowledgements and a SHA-256 integrity hash", "A private client page: share the updates you choose and receive requests that are timed and tracked", "Welfare check-ins, broadcasts and emergency alerts that must be acknowledged", "Replies, reactions, @mentions, pinned messages and search", "Edits and withdrawals keep the original wording on record", "Image, PDF and text previews inside the conversation"].map((item) => (
             <li key={item} className="flex gap-3 rounded-xl border border-white/10 bg-white/5 p-4"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-(--vardren-light-blue)" aria-hidden />{item}</li>
           ))}
         </ul>
-        <p className="mt-6 max-w-3xl text-sm text-slate-400">Escalation is shown to supervisors and control on any device with Vardren open. Emergency alerts are messages in Vardren: they do not contact the emergency services and are not a monitored alarm. Call 999 if anyone is in danger.</p>
+        <p className="mt-6 max-w-3xl text-sm text-white/65">Escalation is shown to supervisors and control on any device with Vardren open. Emergency alerts are messages in Vardren: they do not contact the emergency services and are not a monitored alarm. Call 999 if anyone is in danger.</p>
       </Section>
 
       <Section>
@@ -140,7 +140,7 @@ export default function Home() {
             <Eyebrow>Built for the real world</Eyebrow>
             <Heading className="mt-3">Plant rooms and basements don’t have signal. Your records still need to be saved.</Heading>
             <Lead className="mt-4">Operational records are encrypted and queued on the device, survive a reload and are sent automatically when the connection comes back. If someone else has updated the same record, you choose which version stands. Nothing is overwritten silently.</Lead>
-            <ul className="mt-6 grid gap-3 text-slate-700">
+            <ul className="mt-6 grid gap-3 text-fg-secondary">
               <li className="flex gap-3"><WifiOff className="mt-0.5 size-5 shrink-0 text-(--vardren-signal-blue)" aria-hidden />Pending records are visible so nothing goes missing</li>
               <li className="flex gap-3"><Lock className="mt-0.5 size-5 shrink-0 text-(--vardren-signal-blue)" aria-hidden />Encrypted on the device and tied to the person’s account</li>
             </ul>
@@ -155,9 +155,9 @@ export default function Home() {
         </div>
         <ul className="mt-12 grid gap-5 sm:grid-cols-2">
           {audiences.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="flex gap-5 rounded-2xl border border-slate-200 bg-white p-6">
+            <li key={title} className="flex gap-5 rounded-2xl border border-border-strong bg-white p-6">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-(--vardren-midnight-navy) text-white"><Icon className="size-5" aria-hidden /></span>
-              <div><h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{title}</h3><p className="mt-1 leading-relaxed text-slate-600">{body}</p></div>
+              <div><h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{title}</h3><p className="mt-1 leading-relaxed text-fg-secondary">{body}</p></div>
             </li>
           ))}
         </ul>
@@ -175,7 +175,7 @@ export default function Home() {
             {controls.map((item, index) => {
               const Icon = [Lock, UsersRound, ClipboardCheck, FolderLock, ScrollText, BellRing][index];
               return (
-                <li key={item} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4 text-[15px] leading-snug text-slate-700">
+                <li key={item} className="flex gap-3 rounded-xl border border-border-strong bg-white p-4 text-[15px] leading-snug text-fg-secondary">
                   <Icon className="mt-0.5 size-5 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{item}
                 </li>
               );
@@ -190,7 +190,7 @@ export default function Home() {
             <h2 className="font-brand text-3xl font-extrabold tracking-tight text-white sm:text-4xl">See Vardren on your own sites.</h2>
             <p className="mt-3 text-lg text-blue-100">Tell us about your operation and we’ll show you how it would work for your officers and your control room.</p>
           </div>
-          <ButtonLink href="/contact" className="bg-white text-(--vardren-midnight-navy) hover:bg-slate-100" arrow>Request a demo</ButtonLink>
+          <ButtonLink href="/contact" className="bg-white text-(--vardren-midnight-navy) hover:bg-surface-sunken" arrow>Request a demo</ButtonLink>
         </Container>
       </section>
     </>

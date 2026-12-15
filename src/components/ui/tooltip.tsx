@@ -8,7 +8,7 @@ export function Tooltip({ content, children, side = "top" }: { content: React.Re
       <T.Root>
         <T.Trigger asChild>{children}</T.Trigger>
         <T.Portal>
-          <T.Content side={side} sideOffset={6} className="z-50 max-w-64 rounded-sm bg-brand px-2 py-1 text-xs text-fg-inverse shadow-overlay">
+          <T.Content side={side} sideOffset={6} className="z-50 max-w-64 rounded-lg bg-brand px-2 py-1 text-xs text-fg-inverse shadow-overlay">
             {content}
           </T.Content>
         </T.Portal>

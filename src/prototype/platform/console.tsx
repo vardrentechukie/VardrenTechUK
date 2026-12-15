@@ -76,8 +76,8 @@ export function PlatformConsole() {
     <Shell theme={theme} toggle={toggle} admin={data.admin.email}
       nav={<nav aria-label="Platform" className="grid gap-0.5">{nav.map((item) => (
         <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}
-          className={cn("flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors", view === item.id ? "bg-nav-hover font-medium text-nav-foreground ring-1 ring-nav-border" : "text-nav-muted hover:bg-nav-hover hover:text-nav-foreground")}>
-          <item.icon className="size-4" aria-hidden /><span>{item.label}</span>{"count" in item && <span className="ml-auto text-2xs text-nav-muted tabular">{item.count}</span>}
+          className={cn("flex h-10 items-center gap-2.5 rounded-full px-3 text-sm transition-colors", view === item.id ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-muted hover:bg-nav-hover hover:text-fg")}>
+          <item.icon className="size-4" aria-hidden /><span>{item.label}</span>{"count" in item && <span className="ml-auto text-2xs text-fg-muted tabular">{item.count}</span>}
         </button>))}</nav>}>
       <div className="mx-auto grid w-full max-w-6xl content-start gap-6 p-6 lg:px-10 lg:py-8">
         <header className="flex flex-wrap items-end justify-between gap-3">
@@ -154,17 +154,17 @@ export function PlatformConsole() {
 
 function Shell({ children, nav, admin, theme, toggle }: { children: React.ReactNode; nav?: React.ReactNode; admin?: string; theme: string; toggle: () => void }) {
   return (
-    <div className="flex h-dvh bg-background text-fg">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-nav-border bg-nav text-nav-foreground md:flex">
-        <div className="flex h-12 items-center gap-2 border-b border-nav-border px-3"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
+    <div className="flex h-dvh gap-3 p-0 text-fg md:p-3">
+      <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
+        <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
         <div className="flex-1 p-2">{nav}</div>
-        <div className="grid gap-1 border-t border-nav-border p-3 text-xs text-nav-muted">{admin && <span className="truncate">{admin}</span>}
-          <button onClick={toggle} className="flex items-center gap-2 text-left hover:text-nav-foreground">{theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} {theme === "dark" ? "Light" : "Dark"} theme</button></div>
+        <div className="grid gap-1 p-4 text-xs text-fg-muted">{admin && <span className="truncate">{admin}</span>}
+          <button onClick={toggle} className="soft-pill flex h-9 items-center gap-2 px-3 text-left hover:text-fg">{theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} {theme === "dark" ? "Light" : "Dark"} theme</button></div>
       </aside>
-      <div className="glow-top flex min-w-0 flex-1 flex-col">
-        <div className="glass flex h-12 items-center gap-2 border-b border-border px-3 md:hidden"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
-        {nav && <div className="overflow-x-auto border-b border-border p-2 md:hidden [&>nav]:grid-flow-col [&>nav]:auto-cols-fr">{nav}</div>}
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="soft-panel safe-top flex h-14 items-center gap-2 rounded-none px-3 md:hidden"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
+        {nav && <div className="overflow-x-auto px-2 md:hidden [&>nav]:grid-flow-col [&>nav]:auto-cols-fr">{nav}</div>}
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto md:soft-panel">{children}</main>
       </div>
     </div>
   );
@@ -174,7 +174,7 @@ function Gate({ title, body, href, action, onAction }: { title: string; body: st
     {href ? <Button asChild className="mx-auto"><a href={href}>{action}</a></Button> : <Button className="mx-auto" onClick={onAction}>{action}</Button>}</div>;
 }
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "warning" }) {
-  return <div className="rounded-xl border border-border bg-surface p-4"><p className="text-xs text-fg-muted">{label}</p><p className={cn("mt-1 text-2xl font-semibold tabular tracking-tight", tone === "warning" && "text-warning-text")}>{value.toLocaleString("en-GB")}</p></div>;
+  return <div className="soft-card p-4"><p className="text-xs text-fg-muted">{label}</p><p className={cn("mt-1 text-2xl font-semibold tabular tracking-tight", tone === "warning" && "text-warning-text")}>{value.toLocaleString("en-GB")}</p></div>;
 }
 function Num({ label, value }: { label: string; value: number }) {
   return <span className="flex items-center justify-between text-sm tabular lg:justify-end"><span className="text-xs text-fg-muted lg:hidden">{label}</span>{Number(value).toLocaleString("en-GB")}</span>;
