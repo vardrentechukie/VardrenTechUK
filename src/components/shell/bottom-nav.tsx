@@ -1,39 +1,44 @@
 "use client";
 import * as React from "react";
-import { CalendarCheck, MessagesSquare, FolderOpen, Menu } from "lucide-react";
+import { CalendarCheck, MessagesSquare, FolderOpen, Menu, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type BottomTab = "home" | "shift" | "comms" | "activity" | "launcher" | "create" | "profile" | "records-hub" | "more";
-const tabs: { id: BottomTab; label: string; Icon: React.ElementType }[] = [
-  { id: "home", label: "Today", Icon: CalendarCheck },
-  { id: "records-hub", label: "Records", Icon: FolderOpen },
-  { id: "comms", label: "Chat", Icon: MessagesSquare },
-  { id: "more", label: "More", Icon: Menu },
-];
+type Slot = { id: BottomTab; label: string; Icon: React.ElementType };
+const left: Slot[] = [{ id: "home", label: "Today", Icon: CalendarCheck }, { id: "records-hub", label: "Records", Icon: FolderOpen }];
+const right: Slot[] = [{ id: "comms", label: "Chat", Icon: MessagesSquare }, { id: "more", label: "More", Icon: Menu }];
 
+/**
+ * The phone's main menu: attached to the bottom edge of the screen (clear of the home indicator), with the create button raised in the middle.
+ */
 export function BottomNav({ active, onChange, activityCount, className }: { active: BottomTab; onChange: (t: BottomTab) => void; activityCount?: number; className?: string }) {
+  const tab = ({ id, label, Icon }: Slot) => {
+    const isActive = active === id;
+    return (
+      <li key={id}>
+        <button onClick={() => onChange(id)} aria-current={isActive ? "page" : undefined}
+          className={cn("relative flex h-14 w-full flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors", isActive ? "text-primary" : "text-fg-muted")}>
+          <span className="relative">
+            <Icon className="size-[22px]" strokeWidth={isActive ? 2.2 : 1.6} />
+            {id === "more" && activityCount ? <span className="absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">{activityCount}</span> : null}
+          </span>
+          {label}
+          {isActive && <span aria-hidden className="absolute bottom-1 h-1 w-5 rounded-full bg-primary" />}
+        </button>
+      </li>
+    );
+  };
   return (
-    <nav aria-label="Primary" className={cn("px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1", className)}>
-      <ul className="soft-panel grid grid-cols-4 gap-1 rounded-full p-1.5 shadow-overlay">
-        {tabs.map(({ id, label, Icon }) => {
-          const isActive = active === id;
-          return (
-            <li key={id}>
-              <button
-                onClick={() => onChange(id)}
-                aria-current={isActive ? "page" : undefined}
-                className={cn("relative flex h-14 min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full text-2xs font-medium transition-colors", isActive ? "text-fg" : "text-fg-muted hover:text-fg")}
-              >
-                {isActive && <span className="absolute inset-0 -z-10 rounded-full bg-surface-raised shadow-xs" aria-hidden />}
-                <span className="relative">
-                  <Icon className={cn("size-[22px]", isActive && "text-primary")} strokeWidth={isActive ? 2.1 : 1.6} />
-                  {id === "more" && activityCount ? <span className="absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">{activityCount}</span> : null}
-                </span>
-                {label}
-              </button>
-            </li>
-          );
-        })}
+    <nav aria-label="Primary" className={cn("relative z-20 rounded-t-[28px] bg-surface-raised pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-12px_rgb(60_72_120_/_0.35)]", className)}>
+      <ul className="grid grid-cols-5 items-end px-2 pt-1">
+        {left.map(tab)}
+        <li className="grid place-items-center">
+          <button onClick={() => onChange("create")} aria-label="Create record" aria-haspopup="dialog"
+            className="-mt-7 mb-1 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-overlay ring-4 ring-surface-raised active:scale-95 active:bg-primary-hover">
+            <Plus className="size-7" strokeWidth={2.4} />
+          </button>
+        </li>
+        {right.map(tab)}
       </ul>
     </nav>
   );

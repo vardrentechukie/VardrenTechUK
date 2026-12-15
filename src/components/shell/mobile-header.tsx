@@ -23,34 +23,34 @@ export function MobileHeader({ site, connectivity, unread, officer, duty, onSite
   const ConnIcon = connectivity === "offline" ? WifiOff : connectivity === "syncing" ? RefreshCw : Wifi;
   const d = dutyLabel[duty];
   return (
-    <header className={cn("soft-panel mx-2 mt-[calc(env(safe-area-inset-top)+0.5rem)] text-fg", className)}>
+    <header className={cn("rounded-b-[28px] bg-deep-navy pt-[env(safe-area-inset-top)] text-white shadow-overlay", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
         {logo&&<img src={logo} alt="Organisation logo" className="max-h-7 max-w-16 object-contain"/>}
-        <Wordmark tenant tone="auto" height={18} />
-        {organizationName&&<span className="truncate text-xs text-fg-muted">{organizationName}</span>}
+        <Wordmark tenant tone="reverse" height={18} />
+        {organizationName&&<span className="truncate text-xs text-white/60">{organizationName}</span>}
         <div className="ml-auto flex items-center">
           <span
-            className={cn("grid size-10 place-items-center", connectivity === "offline" ? "text-warning" : "text-fg-muted")}
+            className={cn("grid size-10 place-items-center", connectivity === "offline" ? "text-warning" : "text-white/60")}
             role="img"
             aria-label={connectivity === "offline" ? "Offline" : connectivity === "syncing" ? "Syncing" : "Online"}
           >
             <ConnIcon className={cn("size-[18px]", connectivity === "syncing" && "animate-spin")} />
           </span>
-          <button onClick={onNotifications} className="relative grid size-10 place-items-center rounded-md hover:bg-surface-hover" aria-label={`Notifications, ${unread} unread`}>
+          <button onClick={onNotifications} className="relative grid size-10 place-items-center rounded-full hover:bg-white/10" aria-label={`Notifications, ${unread} unread`}>
             <Bell className="size-5" />
             {unread > 0 && <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold">{unread > 9 ? "9+" : unread}</span>}
           </button>
-          <button onClick={onProfile} className="relative ml-0.5 grid size-10 place-items-center rounded-md hover:bg-surface-hover" aria-label={`${officer}, ${d.label}`}>
-            <Avatar name={officer} size={30} className="bg-surface-hover text-fg" />
-            <span className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-nav", d.dot)} />
+          <button onClick={onProfile} className="relative ml-0.5 grid size-10 place-items-center rounded-full hover:bg-white/10" aria-label={`${officer}, ${d.label}`}>
+            <Avatar name={officer} size={30} className="bg-white/15 text-white" />
+            <span className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-deep-navy", d.dot)} />
           </button>
         </div>
       </div>
-      <button onClick={onSiteClick} className="flex h-9 w-full items-center gap-2 border-t border-nav-border px-3 text-left text-sm">
-        <MapPin className="size-4 text-fg-muted" aria-hidden />
+      <button onClick={onSiteClick} className="flex h-9 w-full items-center gap-2 border-t border-white/10 px-3 text-left text-sm">
+        <MapPin className="size-4 text-white/60" aria-hidden />
         <span className="truncate font-medium">{site}</span>
-        <ChevronDown className="size-4 text-fg-muted" aria-hidden />
-        <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-fg-muted">
+        <ChevronDown className="size-4 text-white/60" aria-hidden />
+        <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-white/60">
           <span className={cn("size-2 rounded-full", d.dot)} /> {d.label}
         </span>
       </button>

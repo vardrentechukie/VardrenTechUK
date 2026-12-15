@@ -13,14 +13,14 @@ export const metadata: Metadata = {
   title: { default: "Vardren · Your workforce. Your operations. One platform.", template: "%s · Vardren" },
   manifest: "/manifest.webmanifest",
   applicationName: "Vardren",
-  appleWebApp: { capable: true, title: "Vardren", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Vardren", statusBarStyle: "black-translucent" },
   icons: { icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }, { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" }], apple: "/icons/apple-touch-icon.png" },
   description: "Vardren Technologies. Your workforce. Your operations. One platform. Security workforce and operations management for security providers and in-house security teams across the UK and Ireland.",
   openGraph: { siteName: "Vardren", type: "website", locale: "en_GB", title: "Vardren · Your workforce. Your operations. One platform.", description: "Rostering, HR, time and attendance, compliance, security operations, command and control and client reporting in one platform." },
 };
 
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e8ebf2" }, { media: "(prefers-color-scheme: dark)", color: "#0c0d12" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#080F1F" }, { media: "(prefers-color-scheme: dark)", color: "#0c0d12" }],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

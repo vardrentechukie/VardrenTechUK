@@ -69,11 +69,11 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const item = app ? app.nav.find((entry) => entry.id === place.nav) ?? app.nav[0] : null;
   return (
     <DirectoryProvider home={data}>
-      <div className="flex min-h-0 flex-1 gap-3 p-0 pt-[env(safe-area-inset-top)] md:p-3">
+      <div className="flex min-h-0 flex-1 gap-3 p-0 md:p-3">
         <Rail data={data} app={app} go={go} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <TopBar data={data} app={app} item={item} go={go} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} />
-          <main className="min-h-0 flex-1 overflow-y-auto pb-24 md:soft-panel md:pb-0">
+          <main className="min-h-0 flex-1 overflow-y-auto pb-28 md:soft-panel md:pb-0">
             {app && item ? <AppView key={`${app.id}/${item.id}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <HomeView data={data} go={go} onSearch={(q) => setSearch({ open: true, q: q ?? "" })} />}
           </main>
         </div>
@@ -108,7 +108,7 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
     ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
     : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
   return (
-    <header className="soft-panel relative flex min-h-14 items-center gap-2 rounded-none px-3 py-2 md:rounded-[var(--radius-2xl)]">
+    <header className="soft-panel relative flex min-h-14 items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app?.name ?? data.organization.name}</div></div>
       <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] md:flex">
         {pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", pill.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{pill.label}</button>)}
@@ -133,15 +133,15 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
   );
 }
 
-/** Phone and installed-app navigation: a floating pill at the thumb, clear of the home indicator. */
+/** Phone and installed-app navigation: attached to the bottom edge, clear of the home indicator, with the apps launcher raised in the middle. */
 function MobileBar({ data, app, go, chrome, onApps }: { data: SuiteApps; app: App | null; go: NavTo; chrome: Chrome; onApps: () => void }) {
   const workplace = data.apps.find((entry) => entry.id === "workplace");
-  const tab = (label: string, Icon: React.ElementType, on: boolean, run: () => void, badge = 0) => <button key={label} type="button" onClick={run} aria-current={on ? "page" : undefined} className={cn("relative flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-2xs font-medium transition-all", on ? "bg-surface-raised text-primary shadow-xs" : "text-fg-muted")}><Icon className="size-5" />{label}{badge > 0 && <span className="absolute right-3 top-1 size-2 rounded-full bg-primary" />}</button>;
+  const tab = (label: string, Icon: React.ElementType, on: boolean, run: () => void, badge = 0) => <button key={label} type="button" onClick={run} aria-current={on ? "page" : undefined} className={cn("relative flex h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors", on ? "text-primary" : "text-fg-muted")}><Icon className="size-[22px]" strokeWidth={on ? 2.2 : 1.6} />{label}{badge > 0 && <span className="absolute right-4 top-2 size-2 rounded-full bg-primary" />}{on && <span aria-hidden className="absolute bottom-1 h-1 w-5 rounded-full bg-primary" />}</button>;
   return (
-    <nav aria-label="Main" className="soft-panel fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex gap-1 p-1.5 md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex items-end rounded-t-[28px] bg-surface-raised px-2 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-8px_28px_-12px_rgb(60_72_120_/_0.35)] md:hidden">
       {tab("Home", Home, !app, () => go(null))}
-      {workplace && tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "home"))}
-      {tab("Apps", LayoutGrid, !!app && app.id !== "workplace", onApps)}
+      {workplace ? tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "home")) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
+      <div className="grid flex-1 place-items-center"><button type="button" onClick={onApps} aria-label="All applications" className="-mt-7 mb-1 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-overlay ring-4 ring-surface-raised active:scale-95"><LayoutGrid className="size-6" /></button></div>
       {tab("Alerts", Bell, false, chrome.onNotifications, chrome.unread)}
       {tab("Profile", User, false, chrome.onProfile)}
     </nav>
