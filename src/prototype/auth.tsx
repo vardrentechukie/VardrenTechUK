@@ -2,6 +2,7 @@
 import * as React from "react";
 import { Building2, KeyRound, ShieldCheck, Smartphone, MapPin, ArrowRight, Check, Mail, Lock, Loader2, UserRound } from "lucide-react";
 import { AuthShell, Back, CheckingSession, Head, Notice, PasswordInput, StepPanel, StepRail } from "./auth-shell";
+import { isOfficeRole } from "./office-role";
 import { emailProblem, firstInvalidStep, passwordChecks, signupStepLabels, signupSteps, slugify, suggestSiteCode, validateSignupStep, type SignupDraft, type SignupField, type SignupStep, type StepErrors } from "@/domain/auth-steps";
 import { cn } from "@/lib/utils";
 import { useBrand } from "@/lib/brand-store";
@@ -75,7 +76,7 @@ export function AuthFlow() {
 
   // Only people who work at a site (officers, supervisors, control room) pick one. Administrators and office roles go straight to their dashboard
   // with the site they used last (or the first one); they can still change it from the site selector.
-  const officeRole = s.can("admin") || s.can("hr.manage") || s.can("workforce.manage") || s.can("payroll.manage") || s.can("compliance.manage") || s.can("clients.manage") || s.can("recruitment");
+  const officeRole = isOfficeRole(s.can);
   const skipSite = dataSource === "api" && officeRole && D.sites.length > 0;
   React.useEffect(() => {
     if (step !== "site" || !skipSite) return;

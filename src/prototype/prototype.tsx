@@ -18,6 +18,7 @@ import { ManageApp } from "./manage/manage";
 import { CommandApp } from "./command/command";
 import { PortalApp } from "./portal/portal";
 import { useDevice } from "@/lib/use-device";
+import { isOfficeRole } from "./office-role";
 import { dataSource, services } from "@/services";
 import { EmptyState, ErrorState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
@@ -48,20 +49,23 @@ function Frame() {
     if (id === "portal" && s.portalSection === "Administration") s.setPortalSection("Overview");
     s.setSurface(id);
   };
-  // The right workspace is chosen from the device: phones get the mobile app, wider screens the desktop workspace.
+  // The right workspace is chosen from the device and the person's role, never from a menu.
+  //  - Administrators and office roles get the full workspace (every application) on every device, phones included.
+  //  - Officers, supervisors and the control room get the mobile app on a phone and the desktop workspace on a wider screen.
   // After sign-in (surface "hub") we pick one; afterwards we only switch when the device itself changes (rotation, window resize, a different screen).
   const device = useDevice();
   const lastDevice = React.useRef<typeof device | null>(null);
-  const canDesktop = s.can("reports") || s.can("admin") || s.can("ops.supervise") || s.can("command");
+  const office = isOfficeRole(s.can);
+  const canDesktop = office || s.can("reports") || s.can("ops.supervise") || s.can("command");
+  const target = (office || (device === "desktop" && canDesktop)) ? "portal" : "mobile";
   React.useEffect(() => {
     const changed = lastDevice.current !== null && lastDevice.current !== device;
     lastDevice.current = device;
-    if (s.surface === "hub") { go(device === "phone" || !canDesktop ? "mobile" : "portal"); return; }
+    if (s.surface === "hub") { go(target); return; }
     if (!changed) return;
-    if (device === "phone" && s.surface === "portal") go("mobile");
-    else if (device === "desktop" && s.surface === "mobile" && canDesktop) go("portal");
+    if (s.surface === "portal" || s.surface === "mobile") go(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, s.surface]);
+  }, [device, s.surface, target]);
   const leave = () => { void services.session.signOut().catch(() => undefined).finally(() => window.location.reload()); };
   return (
     <div className="flex h-dvh flex-col bg-background text-fg">

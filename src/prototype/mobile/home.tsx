@@ -22,6 +22,7 @@ import { toast } from "@/components/ui/toast";
 import { AccountSecurity } from "../account-security";
 import { useChatUnread } from "../chat/use-unread";
 import { useVardren, D } from "../store";
+import { isOfficeRole } from "../office-role";
 import { EndShiftDialog } from "./shift";
 import { Body, SectionTitle, Group, ListRow, ScreenHeader, Chips, KV } from "./kit";
 import { ClockCard } from "./field";
@@ -378,7 +379,7 @@ export function Profile() {
         {dataSource === "api" && <AccountSecurity />}
         
         <Group>
-          {(s.can("admin")||s.can("reports"))&&<ListRow icon={Building2} title="Desktop portal" onClick={()=>{s.setPortalSection("Overview");s.setSurface("portal");}}/>}
+          {(s.can("admin")||s.can("reports")||isOfficeRole(s.can))&&<ListRow icon={Building2} title="Full workspace" onClick={()=>{s.setPortalSection("Overview");s.setSurface("portal");}}/>}
           {s.can("admin")&&<ListRow icon={ShieldCheck} title="Administration" onClick={()=>{s.setPortalSection("Administration");s.setSurface("portal");}}/>}
           <ListRow icon={theme === "dark" ? Sun : Moon} title={theme === "dark" ? "Light mode" : "Dark mode"} onClick={toggle} />
           <ListRow icon={Building2} title={`Change ${s.terms.site.toLowerCase()}`} meta={s.site.name} onClick={() => s.setSurface("auth")} />

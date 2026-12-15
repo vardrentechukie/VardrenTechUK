@@ -108,7 +108,7 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
     ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
     : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
   return (
-    <header className="soft-panel relative flex min-h-14 items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
+    <header className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app?.name ?? data.organization.name}</div></div>
       <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] md:flex">
         {pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", pill.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{pill.label}</button>)}
@@ -128,7 +128,7 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
             <DropdownMenuItem onSelect={chrome.onSignOut}>Sign out</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>
       </div>
-      {app && <nav aria-label={`${app.name} sections`} className="absolute inset-x-0 top-full z-10 flex gap-1.5 overflow-x-auto px-3 pb-2 pt-2 [scrollbar-width:none] md:hidden">{pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} className={cn("h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm", pill.on ? "soft-pill font-medium" : "bg-surface/80 text-fg-secondary")}>{pill.label}</button>)}</nav>}
+      {app && <nav aria-label={`${app.name} sections`} className="order-last -mx-1 flex basis-full gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] md:hidden">{pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm", pill.on ? "bg-white font-medium text-deep-navy" : "bg-white/10 text-white/80")}>{pill.label}</button>)}</nav>}
     </header>
   );
 }
