@@ -73,6 +73,15 @@ export function AuthFlow() {
     s.setSurface("hub");
   };
 
+  // Only people who work at a site (officers, supervisors, control room) pick one. Administrators and office roles go straight to their dashboard
+  // with the site they used last (or the first one); they can still change it from the site selector.
+  const officeRole = s.can("admin") || s.can("hr.manage") || s.can("workforce.manage") || s.can("payroll.manage") || s.can("compliance.manage") || s.can("clients.manage") || s.can("recruitment");
+  const skipSite = dataSource === "api" && officeRole && D.sites.length > 0;
+  React.useEffect(() => {
+    if (step !== "site" || !skipSite) return;
+    finish(D.sites.find((site) => site.id === s.siteId)?.id ?? D.sites[0]?.id ?? s.siteId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, skipSite]);
   // Sign-in progress: who you are, your password, verification (organisation choice, authenticator or setup), then your site.
   const loginTrail: Record<string, number> = dataSource === "mock" ? { org: 0, email: 1, password: 1, mfa: 2, device: 2, site: 3 } : { email: 0, password: 1, mfa: 2, org: 2, device: 2, site: 3 };
   const loginLabels = dataSource === "mock" ? ["Organisation", "Sign in", "Verify", s.terms.site] : ["Email", "Password", "Verify", s.terms.site];
@@ -194,7 +203,7 @@ export function AuthFlow() {
       if (result.needsEmailConfirmation) { setStep("signup-sent"); return; }
       const signedIn = await services.session.signIn({ email: id, password: pw });
       if ("requiresMfa" in signedIn) { setMfaFactorId("local"); setStep("mfa"); }
-      else { applyLogin(signedIn); s.setAuthenticatedRoleId("org-admin"); if (D.sites.length === 1) finish(D.sites[0].id); else setStep("site"); }
+      else { applyLogin(signedIn); s.setAuthenticatedRoleId("org-admin"); if (D.sites.length >= 1) finish(D.sites[0].id); else setStep("site"); }
     } catch (error) {
       setErr(error instanceof Error ? error.message : "Could not create the account.");
     } finally { setBusy(false); }
@@ -339,7 +348,7 @@ export function AuthFlow() {
             <Button size="lg" block loading={busy} onClick={() => wait("site")}>Register device</Button>
           </StepPanel>)}
 
-          {step === "site" && <StepPanel key="site">
+          {step === "site" && !skipSite && <StepPanel key="site">
             <Head Icon={MapPin} eyebrow={`Signed in as ${D.me.name}`} title={D.sites.length ? `Choose your ${s.terms.site.toLowerCase()}` : `Add your first ${s.terms.site.toLowerCase()}`} body={D.sites.length ? `${s.role.name} · ${D.ORG.name}` : "Your organisation is ready. Add the site your team works at to open the workspace."} />
             {D.sites.length > 0 ? <div className="grid gap-2">
               {D.sites.map((x) => (
