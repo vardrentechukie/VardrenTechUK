@@ -1,5 +1,6 @@
 import "server-only";
 import { appOrigin, sendTemplate } from "./email";
+import { emailBrandFor } from "./brand";
 import { createHash,randomBytes,createCipheriv,createDecipheriv } from "node:crypto";
 import { z } from "zod";
 import { requireStepUp } from "./secure-access";
@@ -93,7 +94,7 @@ export async function administration(ctx:Context,action:string,input:unknown):Pr
       const {error}=await ctx.db.from("organization_invites").insert({organization_id:ctx.organization.id,email:body.email.trim().toLowerCase(),role_id:body.roleId,site_ids:body.siteIds,token_hash:createHash("sha256").update(token).digest("hex"),requested_by:ctx.user.id,expires_at:expires});check(error);
       await audit(ctx,"Private invitation created","invite",body.email);
       const origin=appOrigin();
-      const emailed=origin?await sendTemplate(body.email.trim().toLowerCase(),"invitation",{inviter:ctx.officer.name,url:`${origin}/invite#${token}`,expires},ctx.organization.name):false;
+      const emailed=origin?await sendTemplate(body.email.trim().toLowerCase(),"invitation",{inviter:ctx.officer.name,url:`${origin}/invite#${token}`,expires},await emailBrandFor(ctx)):false;
       if(emailed)await audit(ctx,"Invitation emailed","invite",body.email);
       return{token,expires,emailed};
     }

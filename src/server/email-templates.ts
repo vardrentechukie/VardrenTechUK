@@ -8,7 +8,19 @@
  *  - Layout is table based with inline styles so it holds up in Outlook, Gmail and Apple Mail.
  */
 
-export type Brand = { organizationName: string; origin: string | null };
+export type Brand = {
+  organizationName: string; origin: string | null;
+  /** The company's own logo, as a path on this site (/api/brand/asset?...) or an absolute https address. */
+  logoUrl?: string | null;
+  /** The company's primary colour (#rrggbb). Status colours stay fixed so a warning always looks like one. */
+  primary?: string | null;
+  /** Extra footer text the company chose (professional plans and above). */
+  footer?: string | null;
+  /** False only where the plan allows removing "Powered by Vardren". */
+  poweredBy?: boolean;
+  /** Emails from Vardren itself (website enquiries): Vardren's own logo at the top and no "Powered by" line. */
+  platform?: boolean;
+};
 export type Rendered = { subject: string; html: string; text: string };
 type Tone = "default" | "success" | "warning" | "critical";
 type Spec = {
@@ -39,8 +51,19 @@ const range = (start: string, end?: string | null) => (!end || end === start ? s
 
 /** Wraps a spec in the Vardren layout. */
 export function render(spec: Spec, brand: Brand): Rendered {
-  const accent = TONES[spec.tone ?? "default"];
-  const logo = brand.origin ? `${brand.origin}/brand/vardren-email-logo.png` : null;
+  const own = brand.primary && /^#[0-9a-fA-F]{6}$/.test(brand.primary) ? brand.primary : PRIMARY;
+  const accent = !spec.tone || spec.tone === "default" ? own : TONES[spec.tone];
+  const absolute = (value: string | null | undefined) => (!value ? null : /^https?:\/\//i.test(value) ? value : brand.origin && value.startsWith("/") ? brand.origin + value : null);
+  const vardrenLogo = brand.origin ? `${brand.origin}/brand/vardren-email-logo.png` : null;
+  const companyLogo = brand.platform ? null : absolute(brand.logoUrl);
+  const headerImage = brand.platform ? vardrenLogo : companyLogo;
+  const heading = headerImage
+    ? `<img src="${escapeHtml(headerImage)}" alt="${escapeHtml(brand.platform ? "Vardren" : brand.organizationName)}" style="display:block;border:0;height:auto;width:auto;max-width:${brand.platform ? 150 : 200}px;max-height:${brand.platform ? 60 : 56}px">`
+    : `<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:${brand.platform ? PRIMARY : INK}">${escapeHtml(brand.platform ? "Vardren" : brand.organizationName)}</span>`;
+  const poweredBy = !brand.platform && brand.poweredBy !== false
+    ? `<tr><td align="center" style="padding:20px 8px 0;font-size:12px;color:#7b8194">Powered by<br>${vardrenLogo ? `<img src="${escapeHtml(vardrenLogo)}" width="96" alt="Vardren" style="display:inline-block;border:0;height:auto;margin-top:6px">` : `<strong style="color:${PRIMARY}">Vardren</strong>`}</td></tr>`
+    : `<tr><td align="center" style="padding:18px 8px 0;font-size:12px;color:#7b8194">${brand.platform ? "Vardren &middot; Security. Connected." : "&nbsp;"}</td></tr>`;
+  const custom = brand.footer ? `<p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:${MUTED}">${escapeHtml(brand.footer)}</p>` : "";
   const paragraphs = spec.body.map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:${INK}">${escapeHtml(line)}</p>`).join("");
   const details = spec.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;background:#f5f6fa;border-radius:14px"><tbody>${spec.details
@@ -61,25 +84,26 @@ export function render(spec: Spec, brand: Brand): Rendered {
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(spec.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e8ebf2"><tbody><tr><td align="center" style="padding:28px 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:Arial,Helvetica,sans-serif"><tbody>
-<tr><td style="padding:0 6px 18px" align="left">${logo ? `<img src="${escapeHtml(logo)}" width="150" alt="Vardren" style="display:block;border:0;height:auto;max-width:150px">` : `<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:${PRIMARY}">Vardren</span>`}</td></tr>
+<tr><td style="padding:0 6px 18px" align="left">${heading}</td></tr>
 <tr><td style="background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 6px 24px rgba(60,72,120,.10)">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody>
-<tr><td style="height:6px;background:${accent};background-image:linear-gradient(90deg,${accent},#A5A0F0);font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="height:6px;background:${accent};font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="padding:34px 34px 14px">
-<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${accent}">${escapeHtml(brand.organizationName)}</p>
+${companyLogo ? "" : `<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${accent}">${escapeHtml(brand.organizationName)}</p>`}
 <h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;letter-spacing:-.02em;color:${INK}">${escapeHtml(spec.title)}</h1>
 ${paragraphs}${details}${code}${button}${notes}
 </td></tr>
-<tr><td style="padding:0 34px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody><tr><td style="border-top:1px solid #e6e8f0;padding-top:16px;font-size:12px;line-height:1.6;color:${MUTED}">This message was sent by ${escapeHtml(brand.organizationName)} using Vardren. Emails from Vardren never contain the details of incidents, statements or personal records. Sign in to see those.</td></tr></tbody></table></td></tr>
+<tr><td style="padding:0 34px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody><tr><td style="border-top:1px solid #e6e8f0;padding-top:16px;font-size:12px;line-height:1.6;color:${MUTED}">${custom}This message was sent by ${escapeHtml(brand.organizationName)}. Emails never contain the details of incidents, statements or personal records. Sign in to see those.</td></tr></tbody></table></td></tr>
 </tbody></table></td></tr>
-<tr><td align="center" style="padding:18px 8px 0;font-size:12px;color:#7b8194">Powered by Vardren &middot; Security. Connected.</td></tr>
+${poweredBy}
 </tbody></table></td></tr></tbody></table></body></html>`;
   const lines = [brand.organizationName.toUpperCase(), "", spec.title, "", ...spec.body, ""];
   if (spec.details?.length) lines.push(...spec.details.map(([label, value]) => `${label}: ${value}`), "");
   if (spec.code) lines.push(`Code: ${spec.code}`, "");
   if (spec.cta) lines.push(`${spec.cta.label}: ${safeUrl(spec.cta.url)}`, "");
   if (spec.note?.length) lines.push(...spec.note, "");
-  lines.push("Sent using Vardren. Emails from Vardren never contain the details of incidents, statements or personal records.");
+  if (brand.footer) lines.push(brand.footer);
+  lines.push("Emails never contain the details of incidents, statements or personal records." + (!brand.platform && brand.poweredBy !== false ? " Powered by Vardren." : ""));
   return { subject: spec.subject, html, text: lines.join("\n") };
 }
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { renderTemplate, type Rendered, type TemplateData, type TemplateId } from "./email-templates";
+import { renderTemplate, type Brand, type Rendered, type TemplateData, type TemplateId } from "./email-templates";
 
 /**
  * Transactional email through Resend's HTTP API. Optional: with no RESEND_API_KEY and EMAIL_FROM configured,
@@ -28,8 +28,12 @@ export async function sendEmail(to: string, rendered: Rendered): Promise<boolean
   } catch (error) { console.error("Email delivery failed", error instanceof Error ? error.message : "Unknown error"); return false; }
 }
 
-/** Renders one of the Vardren templates in the company's name and sends it. */
-export async function sendTemplate<K extends TemplateId>(to: string | null | undefined, id: K, data: TemplateData<K>, organizationName: string): Promise<boolean> {
+/** What a company's emails look like: its own logo, colour and footer, with "Powered by Vardren" at the bottom. */
+export type EmailBrand = Omit<Brand, "origin">;
+
+/** Renders one of the templates in the company's branding and sends it. `platform: true` is for Vardren's own emails. */
+export async function sendTemplate<K extends TemplateId>(to: string | null | undefined, id: K, data: TemplateData<K>, brand: EmailBrand | string): Promise<boolean> {
   if (!to || !emailConfigured()) return false;
-  return sendEmail(to, renderTemplate(id, data, { organizationName, origin: appOrigin() }));
+  const resolved: EmailBrand = typeof brand === "string" ? { organizationName: brand } : brand;
+  return sendEmail(to, renderTemplate(id, data, { ...resolved, origin: appOrigin() }));
 }

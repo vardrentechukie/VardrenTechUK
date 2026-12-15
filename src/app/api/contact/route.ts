@@ -36,8 +36,8 @@ export async function POST(request: Request) {
     // Best effort: the request is already saved, so a failed email never turns this into an error.
     const team = (process.env.DEMO_NOTIFY_EMAILS ?? process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",").map((value) => value.trim()).filter(Boolean).slice(0, 5);
     await Promise.allSettled([
-      sendTemplate(body.email, "demoRequestReceived", { name: body.name, company: body.company }, "Vardren"),
-      ...team.map((to) => sendTemplate(to, "demoRequestInternal", { name: body.name, email: body.email, company: body.company, role: body.role, size: body.size, message: body.message }, "Vardren")),
+      sendTemplate(body.email, "demoRequestReceived", { name: body.name, company: body.company }, { organizationName: "Vardren", platform: true }),
+      ...team.map((to) => sendTemplate(to, "demoRequestInternal", { name: body.name, email: body.email, company: body.company, role: body.role, size: body.size, message: body.message }, { organizationName: "Vardren", platform: true })),
     ]);
     return Response.json({ ok: true }, { headers });
   } catch (error) {

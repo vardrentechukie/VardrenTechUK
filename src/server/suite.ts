@@ -10,6 +10,7 @@ import { dbOf, type Db } from "./chat";
 import { workingTimeRules } from "./company-profile";
 import { readSettings } from "./settings";
 import { appOrigin, emailConfigured, sendTemplate } from "./email";
+import { emailBrandFor } from "./brand";
 import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import type { Json } from "@/lib/supabase/database.types";
@@ -339,7 +340,7 @@ async function mail<K extends TemplateId>(ctx: Context, employeeId: string | nul
     if (!row?.email || row.status === "leaver") return;
     const slug = (ctx.organization as { slug?: string }).slug;
     const base = slug ? `${origin}/${slug}` : origin;
-    await sendTemplate(row.email, id, data(row, (app, target) => { const entry = target ? appById(app)?.nav.find((item) => item.id === target || (item.kind === "collection" && item.collection === target)) : null; return `${base}/${app}${entry ? `/${entry.id}` : ""}`; }), ctx.organization.name);
+    await sendTemplate(row.email, id, data(row, (app, target) => { const entry = target ? appById(app)?.nav.find((item) => item.id === target || (item.kind === "collection" && item.collection === target)) : null; return `${base}/${app}${entry ? `/${entry.id}` : ""}`; }), await emailBrandFor(ctx));
   } catch (error) { console.error("Notification email failed", error instanceof Error ? error.message : "Unknown error"); }
 }
 const siteName = (ctx: Context, id: string | null) => ctx.sites.find((site: { id: string; name: string }) => site.id === id)?.name ?? "your site";

@@ -1,5 +1,6 @@
 import "server-only";
 import { appOrigin, sendTemplate } from "./email";
+import { emailBrandFor } from "./brand";
 import { isCompanyAddress } from "@/domain/tenant-address";
 import {notifyOrganization,pushUrgentMessage} from "./notifications";
 import { chatAction } from "./chat";
@@ -530,7 +531,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       const { error } = await ctx.db.rpc("issue_statement_approval",{p_organization_id:ctx.organization.id,p_reference:reference,p_actor:ctx.user.id,p_token_hash:createHash("sha256").update(token).digest("hex"),p_expires_at:expires});
       check(error);
       const origin = appOrigin();
-      const emailed = request.email && origin ? await sendTemplate(request.email, "statementReview", { name: request.name, reference, url: `${origin}/statement/approve#${token}`, expires }, ctx.organization.name) : false;
+      const emailed = request.email && origin ? await sendTemplate(request.email, "statementReview", { name: request.name, reference, url: `${origin}/statement/approve#${token}`, expires }, await emailBrandFor(ctx)) : false;
       if (emailed) await audit(ctx, "Witness approval link emailed", "submissions", reference);
       return { token, expires, emailed };
     }

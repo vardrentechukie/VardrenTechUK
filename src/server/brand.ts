@@ -5,6 +5,7 @@ import { requireCapability, audit, type Context } from "./context";
 import { HttpError } from "./auth-session";
 import { dbOf, fail, type Db } from "./chat";
 import type { PublicBrand } from "./brand-types";
+import type { EmailBrand } from "./email";
 import {
   brandConfigSchema, brandProblems, defaultBrand, enforceEntitlements, entitlementsFor, plans, referenceFormatSchema, referenceTemplateProblem,
   type BrandConfig, type Plan,
@@ -36,6 +37,22 @@ export function presentBrand(config: BrandConfig, version: number, plan: Plan, s
     login: safe.login, showPoweredByVardren: safe.showPoweredByVardren, support: safe.support, legal: safe.legal, labels: safe.labels, documents: safe.documents, emails: safe.emails,
     client: { ...safe.client, logo: assetUrl(safe.client.logo, slug) },
   };
+}
+/** The company's look for outgoing email. Only what an email needs; never throws, so a branding problem cannot stop a notification. */
+export async function emailBrandFor(ctx: Context): Promise<EmailBrand> {
+  const fallback: EmailBrand = { organizationName: ctx.organization.name };
+  try {
+    const slug = (ctx.organization as { slug?: string }).slug ?? "";
+    const brand = await publishedBrand(dbOf(ctx), ctx.organization.id, slug);
+    if (!brand) return fallback;
+    return {
+      organizationName: brand.appName && brand.plan !== "standard" ? brand.appName : ctx.organization.name,
+      logoUrl: brand.logos.light || brand.logos.icon || null,
+      primary: brand.colours.primary,
+      footer: brand.emails?.footer || null,
+      poweredBy: brand.showPoweredByVardren,
+    };
+  } catch { return fallback; }
 }
 export async function publishedBrand(db: Db, organizationId: string, slug: string): Promise<PublicBrand | null> {
   const { data } = await db.from("tenant_brand_versions").select("version,config").eq("organization_id", organizationId).eq("status", "published").maybeSingle();
