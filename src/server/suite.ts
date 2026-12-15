@@ -828,6 +828,60 @@ async function tasks(ctx: Context) {
   return out.slice(0, 40);
 }
 
+// ------------------------------------------------------------------ home dashboard
+async function homeOverview(ctx: Context, raw: unknown) {
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), days: z.number().int().min(7).max(28).default(21) }).parse(raw ?? {});
+  const db = dbOf(ctx);
+  const me = await myEmployee(ctx);
+  const from = input.from ?? today();
+  const to = new Date(Date.parse(from) + (input.days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const manager = anyCap(ctx, ["hr.manage", "workforce.manage"]);
+  type Item = { kind: "leave" | "absence"; label: string; start: string; end: string; status: string };
+  const byPerson = new Map<string, { employeeId: string; name: string; jobTitle: string | null; items: Item[] }>();
+  const collect = (rows: { employee_id: string | null; status: string; data: Record<string, unknown> }[], kind: Item["kind"], label: (data: Record<string, unknown>) => string) => {
+    for (const row of rows) if (row.employee_id) {
+      const entry = byPerson.get(row.employee_id) ?? { employeeId: row.employee_id, name: "", jobTitle: null, items: [] };
+      entry.items.push({ kind, label: label(row.data), start: String(row.data.startDate), end: String(row.data.endDate ?? row.data.startDate), status: row.status });
+      byPerson.set(row.employee_id, entry);
+    }
+  };
+  if (manager || me) {
+    let leave = db.from("suite_records").select("employee_id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").in("status", ["submitted", "approved"]).lte("data->>startDate", to).gte("data->>endDate", from).limit(500);
+    let away = db.from("suite_records").select("employee_id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "absences").neq("status", "closed").lte("data->>startDate", to).limit(500);
+    if (!manager && me) { leave = leave.eq("employee_id", me.id); away = away.eq("employee_id", me.id); }
+    const [{ data: leaveRows }, { data: absenceRows }] = await Promise.all([leave, away]);
+    collect((leaveRows ?? []) as never, "leave", (data) => String(data.leaveType ?? "Leave"));
+    // Reasons for absence stay private to HR: the timeline only says "Absence".
+    collect(((absenceRows ?? []) as { employee_id: string | null; status: string; data: Record<string, unknown> }[]).filter((row) => String(row.data.endDate ?? to) >= from) as never, "absence", () => "Absence");
+  }
+  const names = await db.from("employees").select("id, first_name, last_name, job_title").eq("organization_id", ctx.organization.id).in("id", [...byPerson.keys()]);
+  for (const person of (names.data ?? []) as { id: string; first_name: string; last_name: string; job_title: string | null }[]) { const entry = byPerson.get(person.id); if (entry) { entry.name = `${person.first_name} ${person.last_name}`; entry.jobTitle = person.job_title; } }
+
+  const onboarding: { employeeId: string; name: string; jobTitle: string | null; done: number; total: number }[] = [];
+  if (anyCap(ctx, ["hr.manage", "compliance.manage"])) {
+    const { data: newStarters } = await db.from("employees").select("id, first_name, last_name, job_title").eq("organization_id", ctx.organization.id).eq("status", "onboarding").order("created_at", { ascending: false }).limit(6);
+    const ids = ((newStarters ?? []) as { id: string }[]).map((row) => row.id);
+    const { data: tasks } = ids.length ? await db.from("suite_records").select("employee_id, status").eq("organization_id", ctx.organization.id).eq("collection", "onboarding-tasks").in("employee_id", ids) : { data: [] };
+    for (const person of (newStarters ?? []) as { id: string; first_name: string; last_name: string; job_title: string | null }[]) {
+      const mine = ((tasks ?? []) as { employee_id: string; status: string }[]).filter((row) => row.employee_id === person.id);
+      onboarding.push({ employeeId: person.id, name: `${person.first_name} ${person.last_name}`, jobTitle: person.job_title, done: mine.filter((row) => row.status === "done").length, total: mine.length });
+    }
+  }
+
+  const upcoming: { id: string; kind: string; title: string; sub: string; when: string; app: string; collection: string; tone: "info" | "warning" }[] = [];
+  if (me) {
+    const { data: shifts } = await db.from("suite_records").select("id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("employee_id", me.id).in("status", ["assigned", "confirmed"]).gte("data->>date", today()).order("data->>date", { ascending: true }).limit(4);
+    for (const row of (shifts ?? []) as { id: string; status: string; data: Record<string, unknown> }[]) upcoming.push({ id: row.id, kind: "Shift", title: `${row.data.kind ?? "Shift"} shift${row.data.role ? ` · ${row.data.role}` : ""}`, sub: row.status === "assigned" ? "Needs your confirmation" : "Confirmed", when: `${row.data.date} ${row.data.start}`, app: "workplace", collection: "shifts", tone: row.status === "assigned" ? "warning" : "info" });
+    const { data: training } = await db.from("suite_records").select("id, data").eq("organization_id", ctx.organization.id).eq("collection", "training-records").eq("employee_id", me.id).eq("status", "booked").order("data->>date", { ascending: true }).limit(2);
+    for (const row of (training ?? []) as { id: string; data: Record<string, unknown> }[]) upcoming.push({ id: row.id, kind: "Training", title: String(row.data.course ?? "Training"), sub: "Booked", when: String(row.data.date ?? ""), app: "workplace", collection: "training-records", tone: "info" });
+  }
+  if (can(ctx, "workforce.manage")) {
+    const { count } = await db.from("suite_records").select("id", { count: "exact", head: true }).eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("status", "open").gte("data->>date", today()).lte("data->>date", inDays(7));
+    if (count) upcoming.unshift({ id: "open-shifts", kind: "Roster", title: `${count} open shift${count === 1 ? "" : "s"} this week`, sub: "Assign people in rostering", when: "Next 7 days", app: "workforce", collection: "roster", tone: "warning" });
+  }
+  return { from, to, absences: [...byPerson.values()].filter((entry) => entry.name).sort((a, b) => a.name.localeCompare(b.name)), onboarding, upcoming, viewingAll: manager };
+}
+
 // ------------------------------------------------------------------ administration of applications
 async function catalogue(ctx: Context) {
   if (!can(ctx, "admin")) throw new HttpError(403, "Your account does not have permission to manage applications.");
@@ -867,6 +921,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "suite.transition": return transition(ctx, input);
     case "suite.search": return search(ctx, input);
     case "suite.tasks": return tasks(ctx);
+    case "home.overview": return homeOverview(ctx, input);
     case "suite.catalogue": return catalogue(ctx);
     case "suite.setApp": return setApp(ctx, input);
     case "suite.bootstrap": return bootstrap(ctx);

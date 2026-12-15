@@ -1,24 +1,30 @@
 "use client";
 import * as React from "react";
-import { Home, Search, Menu, Check } from "lucide-react";
-import * as Icons from "lucide-react";
-import { Wordmark } from "@/components/brand/wordmark";
+import { Home, Search, Bell, Moon, Sun, LayoutGrid, Briefcase, User } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
+import { useTheme } from "@/components/providers/theme-provider";
+import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
 import { companyFromLocation } from "@/domain/tenant-address";
 import { groupLabels } from "@/config/suite/apps";
 import type { App, AppGroup, NavItem } from "@/config/suite/types";
 import { suite, useLoad, type SuiteApps } from "./client";
 import { DirectoryProvider } from "./directory";
-import { CollectionView, Page, Panel } from "./collection-view";
+import { CollectionView, Page } from "./collection-view";
 import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Roster, Sites, Tiles, type Go } from "./views";
+import { HomeView, navIdFor } from "./home";
+import { iconFor } from "./icons";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
+export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onMobile: () => void; onSignOut: () => void };
 type Place = { app: string | null; nav: string };
-
-const iconFor = (name: string) => (Icons as unknown as Record<string, React.ElementType>)[name] ?? Icons.Box;
+type NavTo = (app: string | null, nav?: string) => void;
 const groups: AppGroup[] = ["security", "people", "business"];
 
 /** The company's address for the current page, e.g. "/acme", so each application can have its own link. */
@@ -35,17 +41,22 @@ function readPlace(): Place {
   return { app: parts[0] ?? null, nav: parts[1] ?? "" };
 }
 
-export function SuiteWorkspace({ renderLegacy, openMobile, onSearch }: { renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; onSearch: () => void }) {
+export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; chrome: Chrome }) {
   const { data, error, loading, reload } = useLoad<SuiteApps>(() => suite("suite.apps"), "apps");
   const [place, setPlace] = React.useState<Place>({ app: null, nav: "" });
-  const [menu, setMenu] = React.useState(false);
+  const [sheet, setSheet] = React.useState(false);
+  const [search, setSearch] = React.useState<{ open: boolean; q: string }>({ open: false, q: "" });
   React.useEffect(() => { setPlace(readPlace()); const onPop = () => setPlace(readPlace()); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, []);
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearch({ open: true, q: "" }); } };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // Give a first-time administrator an employee record of their own, so rostering, leave and the directory work from the first day.
   const bootstrapped = React.useRef(false);
   React.useEffect(() => { if (data && !data.employee && !bootstrapped.current) { bootstrapped.current = true; suite("suite.bootstrap").then(reload).catch(() => undefined); } }, [data, reload]);
 
-  const go = React.useCallback((app: string | null, nav = "") => {
-    setPlace({ app, nav }); setMenu(false);
+  const go = React.useCallback<NavTo>((app, nav = "") => {
+    setPlace({ app, nav }); setSheet(false); setSearch((current) => ({ ...current, open: false }));
     const base = basePath();
     if (base) window.history.pushState(null, "", app ? `${base}/${app}${nav ? `/${nav}` : ""}` : base);
   }, []);
@@ -58,68 +69,134 @@ export function SuiteWorkspace({ renderLegacy, openMobile, onSearch }: { renderL
   const item = app ? app.nav.find((entry) => entry.id === place.nav) ?? app.nav[0] : null;
   return (
     <DirectoryProvider home={data}>
-      <div className="flex min-h-0 flex-1">
-        <aside aria-label="Applications" className={cn("shrink-0 flex-col border-r border-nav-border bg-nav text-nav-foreground md:flex md:w-[15.5rem]", menu ? "fixed inset-y-0 left-0 z-40 flex w-72" : "hidden")}>
-          <div className="flex h-12 items-center justify-between border-b border-nav-border px-3"><Wordmark tenant tone="auto" height={18} /></div>
-          <div className="p-2"><button type="button" onClick={onSearch} className="flex h-8 w-full items-center gap-2 rounded-md border border-nav-border px-2 text-sm text-nav-muted hover:bg-nav-hover hover:text-nav-foreground"><Search className="size-4" /> Search<kbd className="ml-auto rounded border border-nav-border px-1 font-mono text-2xs">⌘K</kbd></button></div>
-          <nav aria-label="Workspace navigation" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            <button type="button" onClick={() => go(null)} aria-current={!app ? "page" : undefined} className={cn("mt-1 flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-sm", !app ? "bg-nav-hover font-medium" : "text-nav-muted hover:bg-nav-hover hover:text-nav-foreground")}><Home className="size-4" /> Home</button>
-            {groups.map((group) => {
-              const list = data.apps.filter((entry) => entry.group === group);
-              if (!list.length) return null;
-              return <div key={group} className="mt-3"><h3 className="px-2 py-1 text-2xs font-medium uppercase tracking-wider text-nav-muted">{groupLabels[group]}</h3>
-                <ul className="grid gap-0.5">{list.map((entry) => { const Icon = iconFor(entry.icon); const on = entry.id === app?.id; return (
-                  <li key={entry.id}><button type="button" onClick={() => go(entry.id, entry.nav[0]?.id)} aria-current={on ? "page" : undefined} className={cn("flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-sm transition-colors", on ? "bg-nav-hover font-medium" : "text-nav-muted hover:bg-nav-hover hover:text-nav-foreground")}><Icon className="size-4 shrink-0" aria-hidden /><span className="truncate">{entry.name}</span></button>
-                    {on && <ul className="ml-4 mt-0.5 grid gap-0.5 border-l border-nav-border pl-2">{entry.nav.map((nav) => <li key={nav.id}><button type="button" onClick={() => go(entry.id, nav.id)} aria-current={item?.id === nav.id ? "page" : undefined} className={cn("h-7 w-full truncate rounded-md px-2 text-left text-sm", item?.id === nav.id ? "bg-nav-hover font-medium text-nav-foreground" : "text-nav-muted hover:bg-nav-hover hover:text-nav-foreground")}>{nav.label}</button></li>)}</ul>}
-                  </li>); })}</ul></div>;
-            })}
-          </nav>
-        </aside>
-        {menu && <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-overlay md:hidden" onClick={() => setMenu(false)} />}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-          <div className="flex h-10 items-center gap-2 border-b border-border px-3 md:hidden"><Button variant="ghost" size="icon-sm" aria-label="Open applications" onClick={() => setMenu(true)}><Menu /></Button><span className="truncate text-sm font-medium">{app ? `${app.name}${item ? ` · ${item.label}` : ""}` : "Home"}</span></div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {app && item ? <AppView key={`${app.id}/${item.id}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <HomeView data={data} go={go} />}
-          </div>
+      <div className="flex min-h-0 flex-1 gap-3 p-0 md:p-3">
+        <Rail data={data} app={app} go={go} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <TopBar data={data} app={app} item={item} go={go} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} />
+          <main className="min-h-0 flex-1 overflow-y-auto pb-24 md:soft-panel md:pb-0">
+            {app && item ? <AppView key={`${app.id}/${item.id}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <HomeView data={data} go={go} onSearch={(q) => setSearch({ open: true, q: q ?? "" })} />}
+          </main>
         </div>
+        <MobileBar data={data} app={app} go={go} chrome={chrome} onApps={() => setSheet(true)} />
+        <AppsSheet open={sheet} onOpenChange={setSheet} data={data} go={go} />
+        <SuiteSearch open={search.open} initial={search.q} onOpenChange={(open) => setSearch((current) => ({ ...current, open }))} data={data} go={go} />
       </div>
     </DirectoryProvider>
   );
 }
 
-function HomeView({ data, go }: { data: SuiteApps; go: (app: string | null, nav?: string) => void }) {
-  const tasks = useLoad<{ id: string; collection: string; label: string; title: string; status: string; app: string }[]>(() => suite("suite.tasks"), "tasks");
-  const hour = new Date().getHours();
-  const first = data.user.name.split(" ")[0] || "";
-  const nav = (app: App) => app.nav[0]?.id ?? "";
+/** Floating icon rail: one icon per application, grouped, with the name on hover. */
+function Rail({ data, app, go }: { data: SuiteApps; app: App | null; go: NavTo }) {
+  const button = (on: boolean) => cn("relative grid size-11 shrink-0 place-items-center rounded-2xl transition-all", on ? "bg-surface-raised text-primary shadow-xs" : "text-fg-muted hover:bg-surface-hover hover:text-fg");
   return (
-    <Page title={`${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${first ? `, ${first}` : ""}`} sub={data.organization.name}>
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <div className="grid content-start gap-4">
-          {data.apps.some((app) => app.id === "workplace") && <MyDay go={go} apps={data.apps} />}
-          {groups.map((group) => { const list = data.apps.filter((app) => app.group === group && app.id !== "workplace"); if (!list.length) return null; return (
-            <section key={group} aria-label={groupLabels[group]} className="grid gap-2"><h2 className="text-sm font-semibold text-fg-secondary">{groupLabels[group]}</h2>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{list.map((app) => { const Icon = iconFor(app.icon); return <button key={app.id} type="button" onClick={() => go(app.id, nav(app))} className="grid gap-1 rounded-xl border border-border bg-surface p-3 text-left shadow-xs transition-colors hover:bg-surface-hover"><span className="flex items-center gap-2 font-medium"><Icon className="size-4 text-primary" aria-hidden /> {app.name}</span><span className="line-clamp-2 text-xs text-fg-secondary">{app.description}</span></button>; })}</div></section>); })}
-        </div>
-        <Panel title="My tasks">
-          {tasks.loading && !tasks.data ? <p className="text-sm text-fg-muted">Loading…</p> : !tasks.data?.length ? <p className="flex items-center gap-2 text-sm text-fg-secondary"><Check className="size-4 text-success" /> Nothing is waiting for you.</p> :
-            <ul className="grid gap-2">{tasks.data.map((task) => <li key={task.id}><button type="button" onClick={() => go(task.app, navIdFor(data.apps, task.app, task.collection))} className="grid w-full gap-0.5 rounded-lg border border-border p-2 text-left hover:bg-surface-hover"><span className="text-xs text-fg-muted">{task.label}</span><span className="text-sm">{task.title}</span></button></li>)}</ul>}
-        </Panel>
-      </div>
-    </Page>
+    <aside aria-label="Applications" className="soft-panel hidden w-[4.5rem] shrink-0 flex-col items-center gap-2 py-3 md:flex">
+      <button type="button" onClick={() => go(null)} aria-label="Vardren home" className="mb-1 grid size-11 place-items-center overflow-hidden rounded-2xl shadow-xs"><img src="/icons/icon-192.png" alt="" width={44} height={44} /></button>
+      <button type="button" title="Home" aria-label="Home" aria-current={!app ? "page" : undefined} onClick={() => go(null)} className={button(!app)}><Home className="size-5" /></button>
+      <nav aria-label="Applications" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto px-1 [scrollbar-width:none]">
+        {groups.map((group) => { const list = data.apps.filter((entry) => entry.group === group && entry.id !== "admin"); if (!list.length) return null; return (
+          <div key={group} className="grid justify-items-center gap-1 border-t border-border pt-2 first:border-t-0">{list.map((entry) => { const Icon = iconFor(entry.icon); const on = entry.id === app?.id; return <button key={entry.id} type="button" title={entry.name} aria-label={entry.name} aria-current={on ? "page" : undefined} onClick={() => go(entry.id, entry.nav[0]?.id)} className={button(on)}><Icon className="size-5" />{on && <span className="absolute -left-1 h-5 w-1 rounded-full bg-primary" />}</button>; })}</div>); })}
+      </nav>
+      {data.apps.some((entry) => entry.id === "admin") && <button type="button" title="Administration" aria-label="Administration" onClick={() => go("admin", "settings")} className={button(app?.id === "admin")}>{(() => { const Icon = iconFor("Settings2"); return <Icon className="size-5" />; })()}</button>}
+    </aside>
   );
 }
 
-function MyDay({ go, apps }: { go: (app: string | null, nav?: string) => void; apps: App[] }) {
-  const { data } = useLoad<{ tiles: { label: string; value: number | string; tone?: string; to?: { collection?: string } }[] }>(() => suite("suite.dashboard", { app: "workplace" }), "myday");
-  if (!data?.tiles.length) return null;
-  return <section aria-label="My workplace" className="grid gap-2"><h2 className="text-sm font-semibold text-fg-secondary">My workplace</h2><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{data.tiles.map((tile) => <button key={tile.label} type="button" onClick={() => go("workplace", tile.to?.collection ? navIdFor(apps, "workplace", tile.to.collection) : "home")} className="grid gap-1 rounded-xl border border-border bg-surface p-3 text-left shadow-xs hover:bg-surface-hover"><span className="text-xs text-fg-secondary">{tile.label}</span><span className="text-lg font-semibold tabular-nums">{tile.value}</span></button>)}</div></section>;
+function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; app: App | null; item: NavItem | null; go: NavTo; chrome: Chrome; onSearch: () => void }) {
+  const { theme, toggle } = useTheme();
+  const pwa = useInstall();
+  const pills: { id: string; label: string; on: boolean; run: () => void }[] = app
+    ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
+    : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
+  return (
+    <header className="soft-panel safe-top flex min-h-14 items-center gap-2 rounded-none px-3 py-2 md:rounded-[var(--radius-2xl)]">
+      <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app?.name ?? data.organization.name}</div></div>
+      <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] md:flex">
+        {pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", pill.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{pill.label}</button>)}
+      </nav>
+      <div className="ml-auto flex items-center gap-1.5">
+        {chrome.siteSlot}
+        <button type="button" onClick={onSearch} aria-label="Search" className="soft-pill grid size-10 place-items-center text-fg-secondary"><Search className="size-4" /></button>
+        <button type="button" onClick={toggle} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} className="soft-pill hidden size-10 place-items-center text-fg-secondary sm:grid">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</button>
+        <button type="button" onClick={chrome.onNotifications} aria-label={`Notifications, ${chrome.unread} unread`} className="soft-pill relative grid size-10 place-items-center text-fg-secondary"><Bell className="size-4" />{chrome.unread > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" />}</button>
+        <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label="Account menu" className="rounded-full ring-2 ring-white/70"><Avatar name={data.user.name} size={40} /></button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {(pwa.canInstall || pwa.ios) && <DropdownMenuItem onSelect={() => { if (pwa.canInstall) void pwa.install(); else toast({ title: "Install Vardren on this device", description: "Tap the Share button, then Add to Home Screen." }); }}>Install the app</DropdownMenuItem>}
+            {(pwa.push === "on" || pwa.push === "off" || pwa.push === "blocked") && <DropdownMenuItem onSelect={() => { void pwa.togglePush().then((message) => toast({ title: "Alerts", description: message })); }}>{pwa.push === "on" ? "Turn alerts off" : "Turn alerts on"}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={chrome.onProfile}>Profile and account security</DropdownMenuItem>
+            <DropdownMenuItem onSelect={chrome.onMobile}>Mobile workspace</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("vardren:lock"))}>Lock device</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event("vardren:set-pin"))}>Set or change PIN</DropdownMenuItem>
+            <DropdownMenuItem onSelect={chrome.onSignOut}>Sign out</DropdownMenuItem>
+          </DropdownMenuContent></DropdownMenu>
+      </div>
+      {app && <nav aria-label={`${app.name} sections`} className="absolute inset-x-0 top-full z-10 flex gap-1.5 overflow-x-auto px-3 pb-2 pt-2 [scrollbar-width:none] md:hidden">{pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} className={cn("h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm", pill.on ? "soft-pill font-medium" : "bg-surface/80 text-fg-secondary")}>{pill.label}</button>)}</nav>}
+    </header>
+  );
 }
 
-const navIdFor = (apps: App[], appId: string, collection: string) => apps.find((app) => app.id === appId)?.nav.find((entry) => entry.kind === "collection" && entry.collection === collection)?.id ?? apps.find((app) => app.id === appId)?.nav[0]?.id ?? "";
+/** Phone and installed-app navigation: a floating pill at the thumb, clear of the home indicator. */
+function MobileBar({ data, app, go, chrome, onApps }: { data: SuiteApps; app: App | null; go: NavTo; chrome: Chrome; onApps: () => void }) {
+  const workplace = data.apps.find((entry) => entry.id === "workplace");
+  const tab = (label: string, Icon: React.ElementType, on: boolean, run: () => void, badge = 0) => <button key={label} type="button" onClick={run} aria-current={on ? "page" : undefined} className={cn("relative flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-2xs font-medium transition-all", on ? "bg-surface-raised text-primary shadow-xs" : "text-fg-muted")}><Icon className="size-5" />{label}{badge > 0 && <span className="absolute right-3 top-1 size-2 rounded-full bg-primary" />}</button>;
+  return (
+    <nav aria-label="Main" className="soft-panel safe-bottom fixed inset-x-3 bottom-3 z-30 flex gap-1 p-1.5 md:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+      {tab("Home", Home, !app, () => go(null))}
+      {workplace && tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "home"))}
+      {tab("Apps", LayoutGrid, !!app && app.id !== "workplace", onApps)}
+      {tab("Alerts", Bell, false, chrome.onNotifications, chrome.unread)}
+      {tab("Profile", User, false, chrome.onProfile)}
+    </nav>
+  );
+}
+
+function AppsSheet({ open, onOpenChange, data, go }: { open: boolean; onOpenChange: (open: boolean) => void; data: SuiteApps; go: NavTo }) {
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent side="bottom" title="Applications" description={data.organization.name}>
+        <div className="grid gap-4 overflow-y-auto p-4">
+          {groups.map((group) => { const list = data.apps.filter((entry) => entry.group === group); if (!list.length) return null; return (
+            <section key={group} className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{groupLabels[group]}</h3>
+              <div className="grid grid-cols-3 gap-2">{list.map((entry) => { const Icon = iconFor(entry.icon); return <button key={entry.id} type="button" onClick={() => go(entry.id, entry.nav[0]?.id)} className="soft-card grid justify-items-center gap-1 p-3 text-center"><span className="grid size-10 place-items-center rounded-2xl bg-primary-subtle text-primary"><Icon className="size-5" /></span><span className="text-xs font-medium leading-tight">{entry.name}</span></button>; })}</div></section>); })}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+type Hit = { kind: string; id: string; title: string; subtitle: string; app: string; collection?: string };
+/** Search across applications, their sections and the records and people this person is allowed to see. */
+function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean; initial: string; onOpenChange: (open: boolean) => void; data: SuiteApps; go: NavTo }) {
+  const [q, setQ] = React.useState(initial);
+  const [hits, setHits] = React.useState<Hit[]>([]);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => { if (open) setQ(initial); }, [open, initial]);
+  React.useEffect(() => {
+    if (!open || q.trim().length < 2) { setHits([]); return; }
+    let live = true; setBusy(true);
+    const timer = setTimeout(() => { suite<Hit[]>("suite.search", { q: q.trim() }).then((list) => { if (live) setHits(list); }).catch(() => { if (live) setHits([]); }).finally(() => { if (live) setBusy(false); }); }, 220);
+    return () => { live = false; clearTimeout(timer); };
+  }, [q, open]);
+  const needle = q.trim().toLowerCase();
+  const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
+  const open_ = (hit: Hit) => hit.kind === "Application" ? go(hit.id, data.apps.find((entry) => entry.id === hit.id)?.nav[0]?.id) : hit.kind === "Employee" ? go("hr", "employees") : go(hit.app, navIdFor(data.apps, hit.app, hit.collection ?? ""));
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl" aria-describedby={undefined}>
+        <div className="flex items-center gap-2 pr-8"><Search className="size-4 text-fg-muted" /><input autoFocus value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search people, records, applications" aria-label="Search" className="h-10 flex-1 bg-transparent text-md outline-none" /></div>
+        <div className="grid max-h-[50dvh] gap-1 overflow-y-auto" role="listbox" aria-label="Results">
+          {places.map((place) => <button key={place.app + place.nav} type="button" onClick={() => go(place.app, place.nav)} className="flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-surface-hover"><span>{place.label}</span><span className="text-xs text-fg-muted">Go to</span></button>)}
+          {hits.map((hit) => <button key={hit.kind + hit.id} type="button" onClick={() => open_(hit)} className="grid gap-0.5 rounded-xl px-3 py-2 text-left hover:bg-surface-hover"><span className="text-sm font-medium">{hit.title}</span><span className="text-xs text-fg-muted">{hit.kind} · {hit.subtitle}</span></button>)}
+          {needle.length >= 2 && !busy && !places.length && !hits.length && <p className="px-3 py-4 text-sm text-fg-muted">Nothing found. You only see what your permissions allow.</p>}
+          {needle.length < 2 && <p className="px-3 py-4 text-sm text-fg-muted">Type at least two characters. Press Ctrl or Cmd + K any time.</p>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 const collectionToNav = (app: App, collection: string, statuses?: string[]) => app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection && (!statuses || !entry.statuses || statuses.every((s) => entry.statuses!.includes(s)))) ?? app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection);
 
-function AppView({ app, item, data, renderLegacy, openMobile, go }: { app: App; item: NavItem; data: SuiteApps; renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; go: (app: string | null, nav?: string) => void }) {
+function AppView({ app, item, data, renderLegacy, openMobile, go }: { app: App; item: NavItem; data: SuiteApps; renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; go: NavTo }) {
   const inApp: Go = (target) => {
     if (target.view) { const entry = app.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(app.id, entry.id); return; } }
     if (target.collection) { const entry = collectionToNav(app, target.collection, target.statuses); if (entry) { go(app.id, entry.id); return; } }
