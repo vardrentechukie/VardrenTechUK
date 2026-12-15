@@ -39,7 +39,6 @@ export function MobileApp() {
         site={s.site.name} connectivity={s.online ? (s.sync.some((x) => x.state === "syncing") ? "syncing" : "online") : "offline"} unread={unread}
         officer={D.me.name} duty={s.duty} onNotifications={() => setNotifOpen(true)} onProfile={() => s.nav.reset("profile")} onSiteClick={() => s.nav.push("site-info")}
       />
-      <ShiftStrip />
       {!s.online && <OfflineBanner pending={s.sync.filter((x) => x.state === "queued").length} lastSync="—" onRetry={s.flushSync} />}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <Screen key={`${s.stack.length}-${s.screen.name}-${JSON.stringify(s.screen.params ?? {})}`} />
@@ -104,30 +103,6 @@ function LockScreen() {
         ))}
       </div>
       <p className="text-xs text-nav-muted">Prototype: any four digits unlock.</p>
-    </div>
-  );
-}
-
-/** Terminal-style status line: shift, callsign, time and what is waiting to sync. */
-function ShiftStrip() {
-  const s = useVardren();
-  const [now, setNow] = React.useState<string>("");
-  React.useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
-    tick();
-    const t = setInterval(tick, 15000);
-    return () => clearInterval(t);
-  }, []);
-  const queued = s.sync.filter((x) => x.state !== "conflict").length;
-  const open = s.tasks.filter((t) => !t.done).length;
-  return (
-    <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap bg-deep-navy px-3 py-1 font-mono text-2xs uppercase tracking-wide text-nav-muted">
-      <span className="text-white">{now || "--:--"}</span>
-      <span>07:00–19:00</span>
-      <span>Q1</span>
-      <span>{open} task{open === 1 ? "" : "s"}</span>
-      <span className={cn(queued ? "text-warning" : "text-success")}>{queued ? `${queued} to sync` : "All synced"}</span>
-      <button onClick={s.flushSync} className="ml-auto shrink-0 rounded-sm border border-nav-muted/50 px-1.5 text-white hover:bg-nav-hover" aria-label={`Sync now. Last sync ${s.lastSync}`}>Sync {s.lastSync}</button>
     </div>
   );
 }
