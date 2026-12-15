@@ -19,12 +19,12 @@ export function DrawerContent({
 }: React.ComponentProps<typeof D.Content> & { side?: "right" | "bottom"; title: string; description?: string }) {
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 bg-overlay" />
+      <D.Overlay className="fixed inset-0 z-50 bg-overlay max-md:top-[var(--app-header-h,0px)]" />
       <D.Content
         className={cn(
           "fixed z-50 flex flex-col bg-surface shadow-overlay",
-          side === "right" && "inset-y-0 right-0 w-full max-w-md rounded-l-3xl border-l border-border",
-          side === "bottom" && "inset-x-0 bottom-0 mx-auto max-h-[88dvh] w-full sm:max-w-[430px] rounded-t-3xl border-t border-border pb-[env(safe-area-inset-bottom)]",
+          side === "right" && "inset-y-0 right-0 w-full max-w-md rounded-l-3xl border-l border-border max-md:top-[var(--app-header-h,0px)] max-md:max-w-none max-md:rounded-l-none max-md:rounded-t-3xl max-md:border-l-0 max-md:border-t",
+          side === "bottom" && "inset-x-0 bottom-0 mx-auto max-h-[min(88dvh,calc(100dvh-var(--app-header-h,0px)))] w-full sm:max-w-[430px] rounded-t-3xl border-t border-border pb-[env(safe-area-inset-bottom)]",
           className,
         )}
         {...props}

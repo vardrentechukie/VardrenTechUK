@@ -19,6 +19,7 @@ import { DirectoryProvider } from "./directory";
 import { CollectionView, Page } from "./collection-view";
 import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Roster, Sites, Tiles, Timesheets, type Go } from "./views";
 import { MyCalendar } from "./calendar";
+import { useAppHeader } from "@/lib/use-app-header";
 import { HomeView, navIdFor } from "./home";
 import { iconFor } from "./icons";
 
@@ -105,11 +106,12 @@ function Rail({ data, app, go }: { data: SuiteApps; app: App | null; go: NavTo }
 function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; app: App | null; item: NavItem | null; go: NavTo; chrome: Chrome; onSearch: () => void }) {
   const { theme, toggle } = useTheme();
   const pwa = useInstall();
+  const headerRef = useAppHeader<HTMLElement>();
   const pills: { id: string; label: string; on: boolean; run: () => void }[] = app
     ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
     : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
   return (
-    <header className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
+    <header ref={headerRef} className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app?.name ?? data.organization.name}</div></div>
       <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] md:flex">
         {pills.map((pill) => <button key={pill.id} type="button" onClick={pill.run} aria-current={pill.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", pill.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{pill.label}</button>)}

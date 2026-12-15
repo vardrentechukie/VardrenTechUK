@@ -114,7 +114,7 @@ function QrScanner({ onCode, onClose }: { onCode: (code: string) => void; onClos
     return () => { stopped = true; stream?.getTracks().forEach((track) => track.stop()); };
   }, [onCode, Ctor]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4" role="dialog" aria-label="Scan QR code">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4 max-md:top-[var(--app-header-h,0px)]" role="dialog" aria-label="Scan QR code">
       <div className="grid w-full max-w-sm gap-3">
         {failure ? <p className="rounded-lg bg-surface p-4 text-sm">{failure}</p> : <video ref={video} className="aspect-square w-full rounded-lg bg-black object-cover" muted playsInline />}
         <Button variant="secondary" onClick={onClose}><X /> Close</Button>

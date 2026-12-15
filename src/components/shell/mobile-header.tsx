@@ -4,6 +4,7 @@ import { Bell, MapPin, Wifi, WifiOff, ChevronDown, RefreshCw } from "lucide-reac
 import { Wordmark } from "@/components/brand/wordmark";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { useAppHeader } from "@/lib/use-app-header";
 
 export type Connectivity = "online" | "offline" | "syncing";
 export type DutyStatus = "on-duty" | "on-break" | "off-duty" | "assisting";
@@ -22,8 +23,9 @@ export function MobileHeader({ site, connectivity, unread, officer, duty, onSite
 }) {
   const ConnIcon = connectivity === "offline" ? WifiOff : connectivity === "syncing" ? RefreshCw : Wifi;
   const d = dutyLabel[duty];
+  const headerRef = useAppHeader<HTMLElement>();
   return (
-    <header className={cn("rounded-b-[28px] bg-deep-navy pt-[env(safe-area-inset-top)] text-white shadow-overlay", className)}>
+    <header ref={headerRef} className={cn("rounded-b-[28px] bg-deep-navy pt-[env(safe-area-inset-top)] text-white shadow-overlay", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
         {logo&&<img src={logo} alt="Organisation logo" className="max-h-7 max-w-16 object-contain"/>}
         <Wordmark tenant tone="reverse" height={18} />
