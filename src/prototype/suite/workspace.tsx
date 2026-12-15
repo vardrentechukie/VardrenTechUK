@@ -141,7 +141,7 @@ function MobileBar({ data, app, go, chrome, onApps }: { data: SuiteApps; app: Ap
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex items-end rounded-t-[28px] bg-surface-raised px-2 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-8px_28px_-12px_rgb(60_72_120_/_0.35)] md:hidden">
       {tab("Home", Home, !app, () => go(null))}
-      {workplace ? tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "home")) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
+      {workplace ? tab("Me", Briefcase, app?.id === "workplace", () => go("workplace", "shifts")) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
       <div className="grid flex-1 place-items-center"><button type="button" onClick={onApps} aria-label="All applications" className="-mt-7 mb-1 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-overlay ring-4 ring-surface-raised active:scale-95"><LayoutGrid className="size-6" /></button></div>
       {tab("Alerts", Bell, false, chrome.onNotifications, chrome.unread)}
       {tab("Profile", User, false, chrome.onProfile)}
