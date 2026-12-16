@@ -5,6 +5,7 @@ import { HttpError } from "./auth-session";
 import { dbOf, type Db } from "./chat";
 import { entitledApps, insertRecord, loadRow, myEmployee, patchRecord, recordPayload, type EmployeeRow, type RecordRow } from "./suite";
 import { notifyLeads } from "./notifications";
+import { bookOnShift, dutyAction } from "./duty";
 import { clockOutProblem, summariseAttendance } from "@/domain/attendance";
 import { finishOutcome, matchScan, routeCheckpoints, scanLine, type Checkpoint, type Scan } from "@/domain/patrol";
 
@@ -51,16 +52,18 @@ async function attendanceMine(ctx: Context) {
   return { linked: true, active: me.status === "active", open: recent.find((row) => row.status === "clocked-in") ?? null, recent };
 }
 
-const clockInInput = z.object({ siteId: uuid.nullish(), shiftRef: z.string().trim().max(60).optional(), position });
+const clockInInput = z.object({ siteId: uuid.nullish(), shiftRef: z.string().trim().max(60).optional(), shiftId: uuid.optional(), position });
 async function clockIn(ctx: Context, raw: unknown) {
   const input = clockInInput.parse(raw);
   const me = await activeEmployee(ctx);
   if ((await mine(ctx, "attendance", me, ["clocked-in"], 1)).length) throw new HttpError(409, "You are already clocked in. Clock out first.");
-  const siteId = siteFor(ctx, me, input.siteId);
+  // Booking on to a rostered shift ties the attendance to it, so the duty board, check calls and hours all follow the shift.
+  const shift = input.shiftId ? await bookOnShift(ctx, me.id, input.shiftId) : null;
+  const siteId = shift ? shift.site_id : siteFor(ctx, me, input.siteId);
   const at = nowIso();
-  const data: Record<string, unknown> = { date: at.slice(0, 10), clockIn: at, breakMinutes: 0, method: input.position ? "Location" : "Self (app)", shiftRef: input.shiftRef || undefined };
+  const data: Record<string, unknown> = { date: at.slice(0, 10), clockIn: at, breakMinutes: 0, method: input.position ? "Location" : "Self (app)", shiftRef: shift?.reference ?? (input.shiftRef || undefined), shiftId: shift?.id };
   if (input.position) data.notes = `Clock-in location ${input.position.lat.toFixed(5)},${input.position.lng.toFixed(5)}${input.position.accuracy ? ` ±${Math.round(input.position.accuracy)}m` : ""}`;
-  return recordPayload(await insertRecord(ctx, "attendance", { employeeId: me.id, siteId, data, note: "Clocked in" }));
+  return recordPayload(await insertRecord(ctx, "attendance", { employeeId: me.id, siteId, data, note: shift ? `Booked on to ${shift.reference}` : "Clocked in" }));
 }
 
 const clockOutInput = z.object({ breakMinutes: z.number().int().min(0).max(720).default(0), notes: z.string().trim().max(1000).optional(), position });
@@ -290,6 +293,8 @@ async function safetyAssist(ctx: Context, raw: unknown) {
 
 /** Returns undefined for actions this module does not handle. */
 export async function fieldAction(ctx: Context, action: string, input: unknown): Promise<unknown> {
+  const duty = await dutyAction(ctx, action, input);
+  if (duty !== undefined) return duty;
   switch (action) {
     case "attendance.mine": return attendanceMine(ctx);
     case "attendance.clockIn": return clockIn(ctx, input);

@@ -24,12 +24,15 @@ export async function register() {
   if (process.env.VARDREN_DISABLE_SAFETY_SWEEP === "1") return;
   const { database } = await import("./server/database");
   const { sweepLoneWorkers } = await import("./server/field-ops");
+  const { sweepDuty } = await import("./server/duty");
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try { await sweepLoneWorkers(database()); }
     catch (error) { console.error("Lone-worker sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { await sweepDuty(database()); }
+    catch (error) { console.error("Book-on and check-call sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
     finally { running = false; }
   };
   setInterval(tick, 60_000).unref?.();
