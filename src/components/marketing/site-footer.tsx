@@ -4,9 +4,9 @@ import { Container } from "./ui";
 import { modules } from "./modules";
 
 const columns = [
-  { title: "Frontline", links: modules.filter((m) => m.group === "frontline").map((m) => [m.name, "/platform"] as const) },
-  { title: "Workforce and business", links: modules.filter((m) => m.group !== "frontline").map((m) => [m.name, "/platform"] as const) },
-  { title: "Company", links: [["Platform", "/platform"], ["Security", "/security"], ["Book a demo", "/contact"], ["Sign in", "/prototype"]] as const },
+  { title: "Frontline", links: modules.filter((m) => m.group === "frontline").map((m) => [m.name, `/modules/${m.slug}`] as const) },
+  { title: "Workforce and business", links: modules.filter((m) => m.group !== "frontline").map((m) => [m.name, `/modules/${m.slug}`] as const) },
+  { title: "Company", links: [["Platform", "/platform"], ["Pricing", "/pricing"], ["Security", "/security"], ["Book a demo", "/contact"], ["Sign in", "/prototype"]] as const },
 ];
 
 export function SiteFooter() {

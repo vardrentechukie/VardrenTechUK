@@ -95,7 +95,7 @@ test("brand assets are served only from the owning organisation's folder", () =>
 
 test("a company's address decides its brand and its workspace; nothing remembered by the browser does", () => {
   const address = readFileSync(join(root, "src/domain/tenant-address.ts"), "utf8");
-  for (const name of ["api", "prototype", "client", "invite", "auth", "statement", "design-system", "contact", "platform", "security"]) assert.match(address, new RegExp(`"${name}"`), `${name} must be reserved`);
+  for (const name of ["api", "prototype", "client", "invite", "auth", "statement", "design-system", "contact", "platform", "security", "modules", "pricing"]) assert.match(address, new RegExp(`"${name}"`), `${name} must be reserved`);
   assert.match(readFileSync(join(root, "src/app/[org]/[[...app]]/page.tsx"), "utf8"), /if \(!isCompanyAddress\(org\)\) notFound\(\)/);
   const runtime = readFileSync(join(root, "src/components/brand/brand-runtime.tsx"), "utf8");
   assert.match(runtime, /companyFromLocation\(location\.pathname, location\.search\)/);

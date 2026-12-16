@@ -1,92 +1,93 @@
 import type { Metadata } from "next";
-import { ButtonLink, Container, Eyebrow, Heading, Lead, Section } from "@/components/marketing/ui";
-import { catalogue, groupNames, type AppGroup } from "@/config/catalogue";
+import { Building2, CheckCircle2, Handshake, LayoutDashboard, Settings2, ShieldCheck, Smartphone, ToggleRight, UsersRound, Workflow } from "lucide-react";
+import { ButtonLink, Eyebrow, Highlight, Section, SectionIntro } from "@/components/marketing/ui";
+import { CtaBand, ModuleGroups, PageHero } from "@/components/marketing/sections";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Platform",
-  description: "Vardren modules: incidents, the daily occurrence book, officer notebooks, intelligence, communications and administration.",
+  description: "One platform for officers, control rooms, managers and clients: the Vardren officer app, desktop workspace, administration and client portal, sharing one sign-in and one record.",
+  alternates: { canonical: "/platform" },
 };
 
-const groupBlurbs: Partial<Record<AppGroup, string>> = {
-  core: "The everyday record: notebook entries, incidents, the daily occurrence book and chat.",
-  intel: "Graded intelligence reports, alerts and briefings with approval and review dates.",
-};
+const surfaces = [
+  { icon: Smartphone, name: "Officer app", who: "For officers on site", tint: "bg-(--mk-peach)", points: ["Runs on the officer’s own phone", "Clock in, patrols, incidents and the occurrence book", "Briefings and broadcasts to acknowledge", "Keeps working without signal and sends when it returns"] },
+  { icon: LayoutDashboard, name: "Desktop workspace", who: "For control rooms and managers", tint: "bg-(--mk-lavender)", points: ["Live board, dispatch and welfare", "Rosters, timesheets and the compliance matrix", "HR records, recruitment and payroll review", "Reports across every site"] },
+  { icon: Settings2, name: "Administration", who: "For your administrators", tint: "bg-(--mk-mint)", points: ["Organisation, users and permissions", "Which modules are switched on", "Sites, devices and security settings", "Audit history of sensitive actions"] },
+  { icon: Handshake, name: "Client portal", who: "For your clients", tint: "bg-(--mk-sky)", points: ["Reports you publish to them", "Service performance against what you agreed", "Updates you choose to share", "Requests that are timed and tracked"] },
+];
 
-const order: AppGroup[] = ["core", "intel"];
+const principles = [
+  { icon: Workflow, title: "One record", body: "Every module shares one sign-in and one database. The officer on the roster is the officer who clocks in, files the incident and appears on the client report." },
+  { icon: ToggleRight, title: "Switch on what you use", body: "Modules appear according to your subscription and each person’s permissions. Start small and add the next module without another integration." },
+  { icon: UsersRound, title: "Roles that match your structure", body: "Officers, supervisors, control, HR, payroll and administrators each see the tools their job needs, limited to the sites they work at." },
+  { icon: ShieldCheck, title: "Approvals you control", body: "Choose who can approve incidents, statements and intelligence, and who can send broadcasts and welfare check requests." },
+];
+
+const onboarding = ["Company", "Services", "Compliance", "Contacts", "Sites", "Operations", "Modules", "Team", "Review"];
 
 export default function PlatformPage() {
   return (
     <>
-      <section className="bg-(--vardren-midnight-navy) py-20 sm:py-24">
-        <Container>
-          <Eyebrow tone="dark">Platform</Eyebrow>
-          <Heading as="h1" tone="dark" className="mt-4 max-w-3xl">One platform for the whole operation.</Heading>
-          <Lead tone="dark" className="mt-5 max-w-2xl">Officers use Vardren Mobile, supervisors and control use the desktop portal, and administrators configure the rest. They all read and write the same record, so what an officer saves is what control and supervisors see.</Lead>
-        </Container>
-      </section>
+      <PageHero eyebrow={<Eyebrow>The platform</Eyebrow>} title={<>One platform for <Highlight>the whole operation.</Highlight></>} lead="Officers, control rooms, managers and clients each get a view built for their job. Underneath, they all read and write the same record.">
+        <div className="mt-10 flex flex-wrap gap-3"><ButtonLink href="/contact" arrow>Book a demo</ButtonLink><ButtonLink href="/modules" variant="secondaryLight">Browse the modules</ButtonLink></div>
+      </PageHero>
 
-      <Section>
-        <div className="grid gap-8 md:grid-cols-3">
-          {[
-            ["Vardren Mobile", "The officer’s workspace on their own device: a notebook, incident reporting, the occurrence book and chat, with an emergency alert always within reach."],
-            ["Desktop portal", "Incidents, the occurrence book, intelligence approvals and chat for supervisors and control rooms."],
-            ["Vardren Admin", "Organisation set-up for your administrators: sites, members, roles, retention, integrations and approval rules."],
-          ].map(([name, body]) => (
-            <div key={name} className="rounded-2xl border border-border-strong bg-(--vardren-cloud-grey) p-6">
-              <h2 className="text-xl font-semibold text-(--vardren-midnight-navy)">{name}</h2>
-              <p className="mt-2 leading-relaxed text-fg-secondary">{body}</p>
-            </div>
+      <Section labelledBy="surfaces-title">
+        <SectionIntro id="surfaces-title" eyebrow="Four ways in" title="The right view for every person on the contract." />
+        <ul className="mt-14 grid gap-4 md:grid-cols-2">
+          {surfaces.map(({ icon: Icon, name, who, tint, points }) => (
+            <li key={name} className={cn("rounded-[32px] p-8 sm:p-10", tint)}>
+              <div className="flex items-center justify-between gap-4">
+                <span className="flex size-12 items-center justify-center rounded-full bg-(--mk-ink) text-white"><Icon className="size-5" aria-hidden /></span>
+                <span className="rounded-full bg-white/70 px-3 py-1.5 text-[13px] font-medium text-(--mk-ink-soft)">{who}</span>
+              </div>
+              <h3 className="mt-10 font-brand text-3xl font-semibold tracking-tight text-(--mk-ink)">{name}</h3>
+              <ul className="mt-6 grid gap-2">
+                {points.map((p) => <li key={p} className="flex gap-3 rounded-2xl bg-white/70 p-3.5 text-[15px] text-(--mk-ink)"><CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />{p}</li>)}
+              </ul>
+            </li>
           ))}
-        </div>
+        </ul>
       </Section>
 
-      <Section tone="grey">
-        <div className="max-w-2xl">
-          <Eyebrow>Modules</Eyebrow>
-          <Heading className="mt-3">Switch on what you use. Hide what you don’t.</Heading>
-          <Lead className="mt-4">Your administrators decide which modules are available and who can use them. Every module below is part of the platform.</Lead>
-        </div>
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
-          {order.map((group) => {
-            const apps = catalogue.filter((app) => app.group === group);
-            return (
-              <section key={group} aria-labelledby={`group-${group}`} className="rounded-2xl border border-border-strong bg-white p-6">
-                <h3 id={`group-${group}`} className="text-lg font-semibold text-(--vardren-midnight-navy)">{groupNames[group]}</h3>
-                <p className="mt-1 text-[15px] leading-relaxed text-fg-secondary">{groupBlurbs[group] ?? ""}</p>
-                <ul className="mt-5 grid gap-2 sm:grid-cols-2">
-                  {apps.map(({ id, name, Icon }) => (
-                    <li key={id} className="flex items-center gap-2.5 text-[15px] text-fg-secondary">
-                      <Icon className="size-4 shrink-0 text-(--vardren-signal-blue)" aria-hidden />{name}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
-      </Section>
-
-      <Section>
-        <div className="grid gap-10 lg:grid-cols-3">
-          {[
-            ["Roles that match your structure", "Security officers, supervisors, control room operators and administrators each get the tools and permissions their job needs, and your administrators can adjust them."],
-            ["Approvals you control", "Choose which roles can approve incidents and intelligence, and who can send broadcasts and check-in requests."],
-            ["Connect your other systems", "Store integration credentials securely for rostering and other tools, and preview a roster before you rely on it."],
-          ].map(([title, body]) => (
-            <div key={title}>
-              <h3 className="text-lg font-semibold text-(--vardren-midnight-navy)">{title}</h3>
-              <p className="mt-2 leading-relaxed text-fg-secondary">{body}</p>
-            </div>
+      <Section labelledBy="principles-title" tone="ink" className="mx-3 rounded-[40px] sm:mx-5">
+        <SectionIntro tone="dark" id="principles-title" eyebrow="How it fits together" title="Built as one platform, not ten products." />
+        <ul className="mt-14 grid gap-3 md:grid-cols-2">
+          {principles.map(({ icon: Icon, title, body }) => (
+            <li key={title} className="rounded-[28px] bg-white/[0.06] p-8 ring-1 ring-white/10">
+              <span className="flex size-12 items-center justify-center rounded-full bg-white text-(--mk-ink)"><Icon className="size-5" aria-hidden /></span>
+              <h3 className="mt-8 font-brand text-2xl font-semibold tracking-tight text-white">{title}</h3>
+              <p className="mt-3 leading-relaxed">{body}</p>
+            </li>
           ))}
+        </ul>
+      </Section>
+
+      <Section labelledBy="modules-title">
+        <SectionIntro id="modules-title" eyebrow="Ten modules" title="Pick the modules you need." lead="Each module has its own page with what is inside and how it connects to the rest." />
+        <div className="mt-14"><ModuleGroups /></div>
+      </Section>
+
+      <Section labelledBy="setup-title" className="pt-0 sm:pt-0">
+        <div className="mk-glass grid gap-10 rounded-[32px] p-8 sm:p-12 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+          <div>
+            <Eyebrow><Building2 className="size-3.5" aria-hidden />Getting started</Eyebrow>
+            <h2 id="setup-title" className="mt-6 font-brand text-3xl font-semibold tracking-tight text-(--mk-ink) sm:text-5xl">Set up in nine guided steps.</h2>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed">A guided set-up takes your company from registration details to your first sites, operating rules, modules and team, with the right regulator for the UK or Ireland. You review everything before it goes live.</p>
+          </div>
+          <ol className="grid grid-cols-3 gap-2">
+            {onboarding.map((step, i) => (
+              <li key={step} className={cn("flex aspect-[4/3] flex-col justify-between rounded-[22px] p-4", i === onboarding.length - 1 ? "bg-(--mk-ink) text-white" : "bg-white/85 text-(--mk-ink)")}>
+                <span className={cn("text-sm", i === onboarding.length - 1 ? "text-white/60" : "text-(--mk-subtle)")}>{String(i + 1).padStart(2, "0")}</span>
+                <span className="font-medium">{step}</span>
+              </li>
+            ))}
+          </ol>
         </div>
       </Section>
 
-      <section className="bg-(--vardren-midnight-navy)">
-        <Container className="flex flex-col items-start justify-between gap-6 py-14 md:flex-row md:items-center">
-          <h2 className="max-w-xl font-brand text-3xl font-extrabold tracking-tight text-white">Want to see it working with your sites and roles?</h2>
-          <ButtonLink href="/contact" arrow>Request a demo</ButtonLink>
-        </Container>
-      </section>
+      <CtaBand />
     </>
   );
 }

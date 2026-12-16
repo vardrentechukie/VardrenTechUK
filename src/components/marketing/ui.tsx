@@ -21,7 +21,7 @@ export function Eyebrow({ children, tone = "light", className }: { children: Rea
 
 export function Heading({ children, tone = "light", as: Tag = "h2", className }: { children: ReactNode; tone?: Tone; as?: "h1" | "h2" | "h3"; className?: string }) {
   return (
-    <Tag className={cn("font-brand font-semibold tracking-[-0.035em] text-balance", Tag === "h1" ? "text-[2.75rem] leading-[1.02] sm:text-6xl lg:text-[5.25rem]" : "text-[2.15rem] leading-[1.06] sm:text-5xl", tone === "dark" ? "text-white" : "text-(--mk-ink)", className)}>
+    <Tag className={cn("font-brand font-semibold tracking-[-0.035em] text-balance", Tag === "h1" ? "text-[2.75rem] leading-[1.1] sm:text-6xl lg:text-[5.25rem]" : "text-[2.15rem] leading-[1.1] sm:text-5xl", tone === "dark" ? "text-white" : "text-(--mk-ink)", className)}>
       {children}
     </Tag>
   );
@@ -29,7 +29,7 @@ export function Heading({ children, tone = "light", as: Tag = "h2", className }:
 
 /** A word or phrase set in a dark rounded pill inside a heading. */
 export function Highlight({ children, tone = "light" }: { children: ReactNode; tone?: Tone }) {
-  return <span className={cn("inline-block rounded-[0.32em] px-[0.22em] pb-[0.06em] leading-[1.08] [box-decoration-break:clone]", tone === "dark" ? "bg-white text-(--mk-ink)" : "bg-(--mk-ink) text-white")}>{children}</span>;
+  return <span className={cn("rounded-[0.32em] px-[0.2em] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]", tone === "dark" ? "bg-white text-(--mk-ink)" : "bg-(--mk-ink) text-white")}>{children}</span>;
 }
 
 export function Lead({ children, tone = "light", className }: { children: ReactNode; tone?: Tone; className?: string }) {

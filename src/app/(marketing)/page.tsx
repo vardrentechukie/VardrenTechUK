@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarClock, ClipboardCheck, FileLock2, Fingerprint, KeyRound, Layers3, Lock, Radio, ScrollText, ShieldCheck, Smartphone, Split, UsersRound, WifiOff } from "lucide-react";
-import { ArrowChip, ButtonLink, Container, Eyebrow, Heading, Highlight, Lead, Section, SectionIntro } from "@/components/marketing/ui";
+import { ButtonLink, Container, Eyebrow, Heading, Highlight, Lead, Section, SectionIntro } from "@/components/marketing/ui";
 import { HeroVisual } from "@/components/marketing/hero-visual";
-import { groupMeta, modules, tintClass, type ModuleGroup } from "@/components/marketing/modules";
+import { modules, tintClass } from "@/components/marketing/modules";
+import { CtaBand, ModuleGroups } from "@/components/marketing/sections";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -55,10 +56,18 @@ const compliance = [
 
 const nations = ["England", "Scotland", "Wales", "Northern Ireland", "Ireland"];
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", name: "Vardren Technologies", brand: "Vardren", slogan: "Your workforce. Your operations. One platform.", areaServed: ["GB", "IE"] },
+    { "@type": "SoftwareApplication", name: "Vardren", applicationCategory: "BusinessApplication", operatingSystem: "Web browser", description: "Security workforce and operations management software for security providers and in-house security teams across the UK and Ireland.", featureList: modules.map((m) => m.name).join(", ") },
+  ],
+};
+
 export default function Home() {
-  const groups = Object.keys(groupMeta) as ModuleGroup[];
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       {/* Hero */}
       <section aria-labelledby="hero-title" className="mk-wash relative -mt-[76px] overflow-hidden pb-24 pt-[132px] sm:-mt-[80px] sm:pb-32 sm:pt-[152px]">
         <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
@@ -123,30 +132,7 @@ export default function Home() {
       {/* Modules */}
       <Section id="modules" labelledBy="modules-title" className="scroll-mt-24">
         <SectionIntro id="modules-title" eyebrow="Ten modules, one platform" title="Everything a security operation runs on." lead="Start with the modules you need. Each one shares the same people, sites and records, so adding the next one never means another integration." />
-        <div className="mt-14 grid gap-4 lg:grid-cols-3">
-          {groups.map((group) => (
-            <div key={group} className="mk-glass flex flex-col rounded-[32px] p-3">
-              <div className="px-4 pb-5 pt-4">
-                <h3 className="font-brand text-2xl font-semibold tracking-tight text-(--mk-ink)">{groupMeta[group].title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed">{groupMeta[group].body}</p>
-              </div>
-              <ul className="grid gap-2">
-                {modules.filter((m) => m.group === group).map((m) => (
-                  <li key={m.slug}>
-                    <Link href="/platform" className={cn("group flex items-center gap-4 rounded-[22px] p-4 transition-transform duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--mk-signal)", tintClass[m.tint])}>
-                      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-(--mk-ink)"><m.icon className="size-5" aria-hidden /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-(--mk-ink)">{m.name}</span>
-                        <span className="mt-0.5 block text-sm leading-snug text-(--mk-ink-soft)">{m.summary}</span>
-                      </span>
-                      <ArrowChip className="size-9" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        <div className="mt-14"><ModuleGroups /></div>
       </Section>
 
       {/* How it works */}
@@ -241,20 +227,7 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* CTA */}
-      <section aria-labelledby="cta-title" className="px-3 pb-3 sm:px-5 sm:pb-5">
-        <div className="mk-wash relative mx-auto max-w-7xl overflow-hidden rounded-[40px] px-6 py-20 text-center sm:py-28">
-          <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
-          <div className="relative mx-auto max-w-3xl">
-            <Heading><span id="cta-title">See Vardren on <Highlight>your own sites.</Highlight></span></Heading>
-            <Lead className="mx-auto mt-6 max-w-xl">Tell us about your operation and we’ll show you how Vardren would work for your officers, your control room and your clients.</Lead>
-            <div className="mt-10 flex flex-wrap justify-center gap-3">
-              <ButtonLink href="/contact" arrow>Book a demo</ButtonLink>
-              <ButtonLink href="/platform" variant="secondaryLight">Explore the platform</ButtonLink>
-            </div>
-          </div>
-        </div>
-      </section>
+      <CtaBand />
     </>
   );
 }

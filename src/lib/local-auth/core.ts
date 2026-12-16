@@ -123,6 +123,8 @@ export async function createLocalAuth(connectionString: string, secret: string, 
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(), created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       name TEXT NOT NULL, email TEXT NOT NULL, company TEXT NOT NULL, role TEXT, company_size TEXT,
       message TEXT, status TEXT NOT NULL DEFAULT 'new')`);
+    // Added with the website redesign: where the company operates and which modules they asked about.
+    await database.run(`ALTER TABLE vardren_demo_requests ADD COLUMN IF NOT EXISTS country TEXT, ADD COLUMN IF NOT EXISTS interests TEXT`);
     // A row here means the person signed in with a temporary password issued by HR and must choose their own before using the app.
     await database.run(`CREATE TABLE IF NOT EXISTS vardren_temp_passwords (
       user_id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, issued_by TEXT NOT NULL,

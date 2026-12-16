@@ -219,9 +219,9 @@ export const templates = {
   demoRequestReceived: (d: { name?: string | null; company: string }): Spec => ({
     subject: "Thanks for your interest in Vardren", preheader: "We will be in touch to arrange your demo.", title: "We have your request",
     body: [hello(d.name), `Thank you for asking about Vardren for ${d.company}. A member of the team will contact you to arrange a demonstration.`], tone: "success" }),
-  demoRequestInternal: (d: { name: string; email: string; company: string; role?: string | null; size?: string | null; message?: string | null }): Spec => ({
+  demoRequestInternal: (d: { name: string; email: string; company: string; role?: string | null; size?: string | null; country?: string | null; interests?: string | null; message?: string | null }): Spec => ({
     subject: `New demo request: ${d.company}`, preheader: `${d.name} at ${d.company}`, title: "New demo request",
-    body: ["Someone has asked for a demonstration through the website."], details: [["Name", d.name], ["Email", d.email], ["Company", d.company], ...(d.role ? ([["Role", d.role]] as [string, string][]) : []), ...(d.size ? ([["Officers", d.size]] as [string, string][]) : []), ...(d.message ? ([["Message", d.message]] as [string, string][]) : [])] }),
+    body: ["Someone has asked for a demonstration through the website."], details: [["Name", d.name], ["Email", d.email], ["Company", d.company], ...(d.role ? ([["Role", d.role]] as [string, string][]) : []), ...(d.size ? ([["Officers", d.size]] as [string, string][]) : []), ...(d.country ? ([["Operates in", d.country]] as [string, string][]) : []), ...(d.interests ? ([["Modules", d.interests]] as [string, string][]) : []), ...(d.message ? ([["Message", d.message]] as [string, string][]) : [])] }),
   companyWelcome: (d: { name?: string | null; company: string; url: string; expires?: string | number }): Spec => ({
     subject: `Welcome to Vardren, ${d.company}`, preheader: "Your company workspace is ready.", title: `${d.company} is set up`,
     body: [hello(d.name), "Your company workspace is ready. Sign in to add your sites, invite your team and choose which applications to switch on."], cta: { label: "Open your workspace", url: url(d.url) },
