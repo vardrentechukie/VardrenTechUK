@@ -18,12 +18,12 @@
   --mk-signal: #635bdf;
   --mk-signal-soft: #ecebfd;
 
-  --mk-lavender: #e7e4fb;
-  --mk-blush: #f9e6e8;
-  --mk-mint: #dff1ec;
-  --mk-sky: #e0ebf7;
-  --mk-butter: #f6edc9;
-  --mk-peach: #f6e4d8;
+  --mk-lavender: var(--pastel-lavender);
+  --mk-blush: var(--pastel-blush);
+  --mk-mint: var(--pastel-mint);
+  --mk-sky: var(--pastel-sky);
+  --mk-butter: var(--pastel-butter);
+  --mk-peach: var(--pastel-peach);
 
   --mk-glass: rgba(255, 255, 255, 0.72);
   --mk-glass-strong: rgba(255, 255, 255, 0.88);

@@ -25,9 +25,9 @@ const mondayOf = (ms: number) => { const d = new Date(ms); d.setUTCHours(0, 0, 0
 export const navIdFor = (apps: App[], appId: string, collection: string) => apps.find((app) => app.id === appId)?.nav.find((entry) => (entry.kind === "collection" && entry.collection === collection) || (entry.kind === "view" && entry.view === collection))?.id ?? apps.find((app) => app.id === appId)?.nav[0]?.id ?? "";
 
 function barStyle(item: { kind: string; label: string; status: string }) {
-  if (item.kind === "absence") return "bg-gradient-to-r from-amber-400 to-orange-400 text-white";
-  if (item.status === "submitted") return "bg-gradient-to-r from-sky-200 to-indigo-200 text-indigo-900 ring-1 ring-indigo-300/60";
-  return item.label === "Annual leave" ? "bg-gradient-to-r from-emerald-500 to-green-500 text-white" : "bg-gradient-to-r from-violet-600 to-indigo-500 text-white";
+  if (item.kind === "absence") return "bg-(--pastel-peach) dark:bg-(--pastel-peach)/20 text-[#19191d] dark:text-fg ring-1 ring-black/5";
+  if (item.status === "submitted") return "bg-(--pastel-sky) dark:bg-(--pastel-sky)/20 text-[#19191d] dark:text-fg ring-1 ring-black/5";
+  return item.label === "Annual leave" ? "bg-(--pastel-mint) dark:bg-(--pastel-mint)/20 text-[#19191d] dark:text-fg ring-1 ring-black/5" : "bg-(--pastel-lavender) dark:bg-(--pastel-lavender)/20 text-[#19191d] dark:text-fg ring-1 ring-black/5";
 }
 
 export function AbsenceTimeline({ data, onOpen }: { data: SuiteApps; onOpen?: () => void }) {
@@ -96,7 +96,7 @@ export function HomeView({ data, go, onSearch }: { data: SuiteApps; go: Go; onSe
           <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Coming up</h2></div>
           {!o?.upcoming.length && !tasks.data?.length ? <p className="flex items-center gap-2 text-sm text-fg-secondary"><Check className="size-4 text-success" /> Nothing is waiting for you.</p> : null}
           <ul className="grid gap-2">
-            {o?.upcoming.map((item, index) => <li key={item.id}><button type="button" onClick={() => go(item.app, navIdFor(data.apps, item.app, item.collection))} className={cn("grid w-full gap-0.5 rounded-2xl p-3 text-left transition-transform hover:-translate-y-px", index === 0 && item.tone === "warning" ? "bg-gradient-to-br from-amber-200 to-yellow-300 text-amber-950 shadow-xs" : "soft-card")}><span className="text-xs opacity-70">{item.kind} · {item.when}</span><span className="text-sm font-semibold">{item.title}</span><span className="text-xs opacity-80">{item.sub}</span></button></li>)}
+            {o?.upcoming.map((item, index) => <li key={item.id}><button type="button" onClick={() => go(item.app, navIdFor(data.apps, item.app, item.collection))} className={cn("grid w-full gap-0.5 rounded-2xl p-3 text-left transition-transform hover:-translate-y-px", index === 0 && item.tone === "warning" ? "bg-(--pastel-butter) dark:bg-(--pastel-butter)/20 text-[#19191d] dark:text-fg shadow-xs ring-1 ring-black/5" : "soft-card")}><span className="text-xs opacity-70">{item.kind} · {item.when}</span><span className="text-sm font-semibold">{item.title}</span><span className="text-xs opacity-80">{item.sub}</span></button></li>)}
             {tasks.data?.slice(0, 5).map((task) => <li key={task.id}><button type="button" onClick={() => go(task.app, navIdFor(data.apps, task.app, task.collection))} className="soft-card grid w-full gap-0.5 p-3 text-left hover:-translate-y-px"><span className="text-xs text-fg-muted">To approve · {task.label}</span><span className="text-sm font-medium">{task.title}</span></button></li>)}
           </ul>
         </section>
@@ -110,7 +110,7 @@ export function HomeView({ data, go, onSearch }: { data: SuiteApps; go: Go; onSe
         </section>
         <section aria-label="Quick actions" className="soft-panel grid content-between gap-4 p-4 sm:p-5">
           <div className="grid justify-items-center gap-3 pt-2 text-center">
-            <div aria-hidden className="size-24 rounded-full bg-[radial-gradient(circle_at_30%_25%,#ffffff_0,#c9c6fb_28%,#635BDF_70%,#4a43b8_100%)] shadow-[0_18px_40px_-12px_rgba(99,91,223,0.65),inset_0_-8px_16px_rgba(255,255,255,0.35)]" />
+            <div aria-hidden className="size-24 rounded-full bg-[radial-gradient(circle_at_30%_25%,#ffffff_0,#e7e4fb_30%,#a5a0f0_70%,#635BDF_100%)] shadow-[0_18px_40px_-12px_rgba(99,91,223,0.65),inset_0_-8px_16px_rgba(255,255,255,0.35)]" />
             <h2 className="text-lg font-semibold leading-snug">{hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}{first ? `, ${first}` : ""}<br /><span className="font-normal text-fg-secondary">What can I help with today?</span></h2>
           </div>
           <div className="flex flex-wrap justify-center gap-2">{actions.map((action) => <button key={action.label} type="button" onClick={action.run} className="soft-pill h-9 px-3.5 text-sm hover:-translate-y-px">{action.label}</button>)}</div>
