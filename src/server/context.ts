@@ -4,6 +4,7 @@ import { mayReadChannel,siteAllowed } from "@/domain/channel-access";
 import { documentVisible } from "@/domain/document";
 import type { Officer } from "@/domain/types";
 import { database } from "./database";
+import { scopedDatabase } from "./tenant-db";
 import { HttpError, provisionIdentity, requireLocalUser } from "./auth-session";
 import { roles, type RoleId } from "@/config/roles";
 import { readSettings } from "./settings";
@@ -85,7 +86,8 @@ export async function context(headers: Headers, organizationId?: string) {
     role: member.role as Officer["role"], capabilities,
     roleId,qualifications:qualified,
   };
-  return { db,user,organization,officer,support:member.support_grant_id?{grantId:member.support_grant_id,until:member.support_until}:null,sites:(sites??[]).filter((site)=>member.role==="admin"||!member.site_ids.length||member.site_ids.includes(site.id)),capabilities,settings,roleId,sessionId:session.session.id };
+  // Tables whose group is switched on in VARDREN_DB_ISOLATION are read and written as vardren_app, limited by the database to this company.
+  return { db:scopedDatabase(db,organization.id),user,organization,officer,support:member.support_grant_id?{grantId:member.support_grant_id,until:member.support_until}:null,sites:(sites??[]).filter((site)=>member.role==="admin"||!member.site_ids.length||member.site_ids.includes(site.id)),capabilities,settings,roleId,sessionId:session.session.id };
 }
 export type Context = Awaited<ReturnType<typeof context>>;
 export const can = (ctx: Context, capability: string) => ctx.capabilities.includes(capability);

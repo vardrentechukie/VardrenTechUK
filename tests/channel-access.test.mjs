@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mayReadChannel,channelReadState,siteAllowed} from "../src/domain/channel-access.ts";
-import {messageUpdateAllowed} from "../src/server/message-integrity.ts";
 const direct={kind:"direct",participantIds:["member-a","member-b"],restricted:false};
 test("direct channels are readable only by their two participants",()=>{assert.equal(mayReadChannel(direct,"member-a",false,false),true);assert.equal(mayReadChannel(direct,"member-b",false,false),true);assert.equal(mayReadChannel(direct,"outsider",true,true),false);});
 test("malformed or legacy direct channels stay private",()=>{assert.equal(mayReadChannel({kind:"direct"},"member-a",true,true),false);assert.equal(mayReadChannel({kind:"direct",participantIds:["member-a","member-a"]},"member-a",false,false),false);assert.equal(mayReadChannel({kind:"direct",participantIds:["member-a","member-b","outsider"]},"outsider",false,false),false);});
 test("restricted group channels require supervisor or control",()=>{const group={kind:"group",restricted:true};assert.equal(mayReadChannel(group,"member-a",false,false),false);assert.equal(mayReadChannel(group,"member-a",true,false),true);assert.equal(mayReadChannel(group,"member-a",false,true),true);});
-test("message updates only allow the current user to acknowledge",()=>{const original={id:"m1",channel:"c1",from:"A",at:"2026-12-10T00:00:00.000Z",text:"Hello",ack:{required:true,by:[]}};assert.equal(messageUpdateAllowed(original,{...original,ack:{required:true,by:["B"]}},"B"),true);assert.equal(messageUpdateAllowed(original,{...original,ack:{required:true,by:["C"]}},"B"),false);assert.equal(messageUpdateAllowed(original,{...original,text:"Altered",ack:{required:true,by:["B"]}},"B"),false);assert.equal(messageUpdateAllowed(original,{...original,ack:{required:false,by:["B"]}},"B"),false);});
 
 test("unread counts exclude the current user and stop at the observed cursor",()=>{const messages=[{createdAt:"2026-12-10T10:00:00.000001+00:00",authorId:"a"},{createdAt:"2026-12-10T10:00:00.000002+00:00",authorId:"b"},{createdAt:"2026-12-10T10:00:00.000003+00:00",authorId:"b"}];assert.deepEqual(channelReadState(messages,"a",messages[1].createdAt),{unread:1,readThrough:messages[2].createdAt});assert.equal(channelReadState(messages,"b").unread,1);});
 

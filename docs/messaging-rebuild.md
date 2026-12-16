@@ -92,3 +92,13 @@ Still open: default retention period (needs advice), and whether a client link c
 - Phase 5 (cut-over): portal, mobile and control room use `Messaging`, which uses the new chat for the live workspace and keeps the old screen for offline demo data. The old client feed and escalation check are retired. `supabase/migrations/20261213060000_retire_escalation_job.sql.pending` is applied at cut-over.
 - Phase 6: per-organisation retention (default: keep everything), holds, integrity check, export. Nightly job `vardren-chat-retention`.
 - Voice is deliberately not built.
+
+## Legacy retirement (16 December 2026)
+Kyle approved retiring the old messaging system after the live database showed 1 legacy channel and 0 legacy messages.
+Removed: `src/prototype/communications/`, the `communications.*` and `clientLinks.*` actions, `/api/communications/attachment`,
+the in-tab chat alerts and escalation view (built on acknowledgements, which were dropped), and the client portal
+"Response times" tab (only shown in offline demo mode, and also built on acknowledgements). The server now ignores and
+refuses `channels`, `messages` and `clientLinks` in `operational_records`. The admin Communications screen manages
+shared chat channels (site, regional, announcement) in `chat_channels`, including archive and restore. Legacy rows are
+kept and marked `retiredAt` (migration 20261216030000; live SQL `sql/retire-legacy-messaging.sql`). Still to tidy later:
+the unused `communication_reads` table and `mark_communication_read` function (dropping them is a separate, reversible step).

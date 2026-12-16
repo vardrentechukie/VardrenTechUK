@@ -45,3 +45,13 @@ test("server rules reject forged events",()=>{
   assert.equal(eventProblem({kind:"pin",from:"Bob",channel:"c",text:"p",op:"add"},target,true),null);
   assert.match(eventProblem({kind:"reaction",from:"Bob",channel:"c",text:"x",emoji:"👍",op:"add"},{...target,kind:"reaction"},false),/not in this conversation/);
 });
+
+const shareStart=Date.parse("2026-12-10T10:00:00.000Z");
+const shareAt=(sec)=>new Date(shareStart+sec*1000).toISOString();
+test("share events are supervisor only and appear on the thread",()=>{
+  const base=[{id:"a",channel:"c",from:"Ann",at:shareAt(1),text:"Site secure"}];
+  const t=buildThread([...base,{id:"s",channel:"c",from:"Sup",at:shareAt(2),text:"Shared",kind:"share",targetId:"a",op:"add"}],"c");
+  assert.equal(t.byId.get("a").shared.by,"Sup");
+  const t2=buildThread([...base,{id:"s",channel:"c",from:"Sup",at:shareAt(2),text:"Shared",kind:"share",targetId:"a",op:"add"},{id:"u",channel:"c",from:"Sup",at:shareAt(3),text:"Unshared",kind:"share",targetId:"a",op:"remove"}],"c");
+  assert.equal(t2.byId.get("a").shared,undefined);
+});

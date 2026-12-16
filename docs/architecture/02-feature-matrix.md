@@ -54,7 +54,7 @@ Under the rule "do not claim functionality is complete unless implemented and te
 | | Persons, vehicles, exclusions | **Duplicated**: legacy `records`/`persons`/`vehicles` JSON and new suite collections `persons`, `vehicles` | Duplicated | Rules (legacy only) | Two stores for the same subject; must be reconciled before any data migration |
 | | Locations, sightings, associations, warning markers, briefings | suite collections | Partial | Config only | No link analysis |
 | **Communications** | Channels, direct, groups, client guest channels, retention, integrity chain | `chat.ts`, `chat_*` tables | Complete | Rules (7 chat test files) | Live signal optional (`CHAT_SIGNAL_SECRET`) |
-| | Legacy messaging on `operational_records` | `communications.*` actions, `prototype/communications` | **Duplicated** | Rules (`message-thread`) | Still reachable through the API; several UI files orphaned |
+| | Legacy messaging on `operational_records` | Removed 16 Dec 2026 | **Retired** | n/a | Code removed at Kyle's request; rows archived with `retiredAt` (migration 20261216030000). Admin Communications screen now manages chat channels. |
 | | Announcements, shift handovers | chat kinds, handovers | Complete | Rules | |
 | | Push notifications | `push.ts`, `sw.js` | Complete | None | Needs VAPID keys |
 | | Email | `email.ts`, `email-templates.ts` | Complete | Rules (`email-templates`, `sender`) | Sent inline, no retry (risk O-03) |
@@ -89,6 +89,6 @@ Under the rule "do not claim functionality is complete unless implemented and te
 | --- | --- | --- |
 | `dataSource === "mock"` branches (35) and demo sign-in steps | `src/prototype/auth.tsx`, `store.tsx`, `file-upload.tsx` and others | Remove in Phase 2; behaviour unchanged because the value is fixed to `"api"` |
 | `services/mock/data` used as a type source | `server/workspace.ts`, `server/evidence.ts`, `domain/admin.ts`, `domain/message-thread.ts`, `services/contracts.ts` | Move types to `packages/domain` |
-| Orphaned legacy messaging UI | `prototype/communications/{broadcast-dialog,conversation-list,direct-dialog,group-dialog,attachments}.tsx` | Delete after confirming no dynamic import |
+| Orphaned legacy messaging UI | `prototype/communications/` | Deleted 16 Dec 2026 |
 | Retired `client-feed` route | `src/app/api/client-feed` | Keep (returns 410 to old links) until a fixed date, then remove |
 | Redaction endpoint | `api/evidence/redact` | Keep 501 until the worker exists |

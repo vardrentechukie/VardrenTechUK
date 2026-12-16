@@ -9,6 +9,7 @@ import { getLocalAuth } from "@/lib/local-auth/server";
 import { readSettings } from "./settings";
 import { requireCapability,can,audit,type Context } from "./context";
 import { HttpError } from "./auth-session";
+import { dbOf } from "./chat";
 import { catalogue } from "@/config/catalogue";
 import { templates } from "@/config/forms/templates";
 import type { Json } from "@/lib/supabase/database.types";
@@ -16,6 +17,8 @@ import type { Json } from "@/lib/supabase/database.types";
 export const coarseRole=(role:string)=>role==="org-admin"?"admin":["supervisor","ops-manager","operations-director","regional-manager","site-manager","intelligence-reviewer","investigator"].includes(role)?"supervisor":["control-operator","dispatcher"].includes(role)?"controller":"officer";
 const check=(error:{message:string}|null)=>{if(error)throw new HttpError(409,"This administrative change could not be saved. Refresh and retry.");};
 const siteSchema=z.object({id:z.uuid().optional(),name:z.string().trim().min(2).max(200),code:z.string().regex(/^[A-Z0-9-]{2,12}$/),region:z.string().max(200).default(""),address:z.string().max(1000).default(""),client:z.string().max(200).default(""),environment:z.enum(environmentIds),zones:z.array(z.string().trim().min(1).max(100)).min(1).max(100),jurisdiction:z.enum(["scotland","england","wales","northern-ireland"]),active:z.boolean().default(true)});
+
+const sharedChannelKinds=["site","regional","announcement"] as const;
 
 export async function administration(ctx:Context,action:string,input:unknown):Promise<unknown>{
   requireCapability(ctx,"admin");
@@ -147,37 +150,34 @@ export async function administration(ctx:Context,action:string,input:unknown):Pr
       const filter=body.query.toLowerCase();return(data??[]).filter((row)=>!filter||[row.action,row.record_id,row.record_type,row.reason??""].join(" ").toLowerCase().includes(filter));
     }
     case "admin.channels":{
-      const {data,error}=await ctx.db.from("operational_records").select("payload").eq("organization_id",ctx.organization.id).eq("record_type","channels").order("created_at");check(error);return(data??[]).map((row)=>row.payload);
+      // Shared company channels in the chat system. Direct messages, private groups, incident and client conversations are
+      // created from the chat screen itself, so they are not managed here.
+      const db=dbOf(ctx);
+      const {data,error}=await db.from("chat_channels").select("id,name,kind,access,posting,restricted,site_id,archived_at").eq("organization_id",ctx.organization.id).in("kind",[...sharedChannelKinds]).order("created_at");check(error);
+      return((data??[]) as {id:string;name:string;kind:string;access:string;posting:string;restricted:boolean;site_id:string|null;archived_at:string|null}[]).map((row)=>({id:row.id,name:row.name,kind:row.kind,restricted:row.restricted,supervisorsPost:row.posting==="supervisors",siteId:row.site_id??undefined,archived:!!row.archived_at}));
     }
     case "admin.saveChannel":{
-      const body=z.object({id:z.string().min(1).max(160).optional(),name:z.string().trim().min(2).max(120),kind:z.enum(["site","regional","group","announcement","direct"]),restricted:z.boolean(),incident:z.string().max(160).optional(),participantIds:z.array(z.uuid()).max(30).optional(),siteId:z.uuid().optional()}).parse(input);
-      const id=body.id??crypto.randomUUID();
-      const {data:existing,error:lookupError}=await ctx.db.from("operational_records").select("id,payload").eq("organization_id",ctx.organization.id).eq("record_type","channels").eq("reference",id).maybeSingle();check(lookupError);
-      if(body.id&&!existing)throw new HttpError(404,"Channel not found.");
-      const previous=existing?.payload as Record<string,unknown> | undefined;
-      const wasPrivate=previous?.kind==="direct"||(previous?.kind==="group"&&Object.hasOwn(previous,"participantIds"));
-      const isPrivate=body.kind==="direct"||(body.kind==="group"&&(body.participantIds?.length??0)>0);
-      if(existing&&(wasPrivate||isPrivate)){
-        const prior=previous?.participantIds;
-        if(previous?.kind!==body.kind||!Array.isArray(prior)||!body.participantIds||prior.length!==body.participantIds.length||prior.some((value)=>typeof value!=="string"||!body.participantIds!.includes(value)))throw new HttpError(400,"Private-channel participants cannot be changed. Create a new channel instead.");
-      }
+      const body=z.object({id:z.uuid().optional(),name:z.string().trim().min(2).max(120),kind:z.enum(sharedChannelKinds),restricted:z.boolean(),supervisorsPost:z.boolean().default(false),siteId:z.uuid().optional(),archived:z.boolean().default(false)}).parse(input);
+      const db=dbOf(ctx);
       if(body.kind==="site"){
-        if(!existing&&!body.siteId)throw new HttpError(400,"Choose a site for this channel.");
+        if(!body.id&&!body.siteId)throw new HttpError(400,"Choose a site for this channel.");
         if(body.siteId&&!ctx.sites.some((site)=>site.id===body.siteId))throw new HttpError(400,"Choose an active site in this organisation.");
       } else if(body.siteId)throw new HttpError(400,"Only site channels may have an assigned site.");
-      if(existing&&(previous?.kind==="site"||body.kind==="site")&&(previous?.kind!==body.kind||previous?.siteId!==body.siteId))throw new HttpError(400,"A channel’s site cannot be changed. Create a new channel instead.");
-      if(isPrivate){
-        const participants=body.participantIds??[];
-        if(participants.length<(body.kind==="direct"?2:2)||participants.length>(body.kind==="direct"?2:30)||new Set(participants).size!==participants.length)throw new HttpError(400,"Choose different active participants.");
-        const {data:members,error:membersError}=await ctx.db.from("organization_members").select("user_id").eq("organization_id",ctx.organization.id).eq("disabled",false).in("user_id",participants);check(membersError);
-        if(members?.length!==participants.length)throw new HttpError(400,"All participants must be active members of this organisation.");
-      } else if(body.participantIds?.length)throw new HttpError(400,"Participants are only supported for private channels.");
-      const payload={id,name:body.name,kind:body.kind,restricted:isPrivate?false:body.restricted,unread:typeof previous?.unread==="number"?previous.unread:0,...(body.incident?{incident:body.incident}:{}),...(body.siteId?{siteId:body.siteId}:{}),...(isPrivate?{participantIds:body.participantIds!}:{})};
-      if(existing){
-        const {data,error}=await ctx.db.from("operational_records").update({payload}).eq("organization_id",ctx.organization.id).eq("id",existing.id).eq("payload",JSON.stringify(existing.payload)).select("id").maybeSingle();check(error);
-        if(!data)throw new HttpError(409,"This channel changed. Refresh and try again.");
-      } else {const {error}=await ctx.db.from("operational_records").insert({organization_id:ctx.organization.id,record_type:"channels",reference:id,payload,created_by:ctx.user.id});check(error);}
-      await audit(ctx,"Channel saved","channel",id);return payload;
+      const posting=body.supervisorsPost||body.kind==="announcement"?"supervisors":"all";
+      if(body.id){
+        const {data:existing,error:lookupError}=await db.from("chat_channels").select("id,kind,site_id,archived_at").eq("organization_id",ctx.organization.id).eq("id",body.id).maybeSingle();check(lookupError);
+        const row=existing as {id:string;kind:string;site_id:string|null;archived_at:string|null}|null;
+        if(!row||!(sharedChannelKinds as readonly string[]).includes(row.kind))throw new HttpError(404,"Channel not found.");
+        if(row.kind!==body.kind&&(row.kind==="site"||body.kind==="site"))throw new HttpError(400,"A channel’s site cannot be changed. Create a new channel instead.");
+        if(body.kind==="site"&&body.siteId&&body.siteId!==row.site_id)throw new HttpError(400,"A channel’s site cannot be changed. Create a new channel instead.");
+        const archived_at=body.archived?(row.archived_at??new Date().toISOString()):null;
+        const {error}=await db.from("chat_channels").update({name:body.name,kind:body.kind,posting,restricted:body.restricted,archived_at}).eq("organization_id",ctx.organization.id).eq("id",row.id);check(error);
+        await audit(ctx,body.archived&&!row.archived_at?"Channel archived":!body.archived&&row.archived_at?"Channel restored":"Channel saved","channel",row.id);
+        return {id:row.id};
+      }
+      const {data:created,error}=await db.from("chat_channels").insert({organization_id:ctx.organization.id,kind:body.kind,access:body.kind==="site"?"site":"organisation",posting,name:body.name,site_id:body.kind==="site"?body.siteId:null,restricted:body.restricted,created_by:ctx.user.id}).select("id").single();check(error);
+      const id=(created as {id:string}).id;
+      await audit(ctx,"Channel created","channel",id);return {id};
     }
     case "admin.previewDeputyRoster": {
       const {date}=z.object({date:z.iso.date()}).parse(input);

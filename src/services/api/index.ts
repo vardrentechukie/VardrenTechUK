@@ -28,7 +28,7 @@ const selectedOrganization = () => typeof window === "undefined" ? undefined : s
 
 async function rpc<T>(action: string, input: unknown = null, scope?:string, retried = false): Promise<T> {
   const response = await fetch("/api/vardren", {
-    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json",...((action==="statements.approvalStatus"||action==="communications.snapshot"||action==="occurrences.recent"||action==="communications.markRead"||action==="chat.since"||action==="chat.channels"||action==="chat.read"||action==="chat.topic")?{"x-vardren-background":"1"}:{}) },
+    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json",...((action==="statements.approvalStatus"||action==="occurrences.recent"||action==="chat.since"||action==="chat.channels"||action==="chat.read"||action==="chat.topic")?{"x-vardren-background":"1"}:{}) },
     body: JSON.stringify({ action, organizationId: scope?.split("/")[0]??selectedOrganization(), expectedUserId:scope?.split("/")[1], input }),
   });
   const body = await response.json();
@@ -138,7 +138,6 @@ export const apiServices: VardrenServices = {
   },
   operational: {
     loadAll: () => rpc("operational.loadAll"),
-    communications:(scope)=>rpc("communications.snapshot",null,scope),
     syncCollection: (collection, previous, next,scope) => rpc("operational.syncCollection", { collection, previous, next },scope),
   },
   incidents: { recent: () => rpc("incidents.recent"), create: (incident) => rpc("incidents.create", incident) },
@@ -148,10 +147,6 @@ export const apiServices: VardrenServices = {
     async upload(file,siteId,title,sourceRef){return sendFile("/api/documents/upload",file,{organizationId:selectedOrganization(),siteId,title,sourceRef},selectedOrganization(),"Document upload failed.");},
   },
   occurrences: { recent:(scope)=>rpc("occurrences.recent",null,scope),create:(input,scope)=>rpc("occurrences.create",input,scope) },
-  communications: { async markRead(channelId,through,scope){await rpc("communications.markRead",{channelId,through},scope);}, people:()=>rpc("communications.people"), startDirect:(userId)=>rpc("communications.startDirect",userId),startGroup:(input)=>rpc("communications.startGroup",input),fileUrl:(reference,purpose="download")=>rpc("communications.fileUrl",{reference,purpose}),
-    async issueClientLink(channelId,label,days){const result=await rpc<{token:string;expires:string}>("clientLinks.issue",{channelId,label,days});return {url:new URL("/client#"+result.token,window.location.origin).toString(),expires:result.expires};},clientLinks:(channelId)=>rpc("clientLinks.list",{channelId}),async revokeClientLink(id){await rpc("clientLinks.revoke",id);},
-    async uploadFile(file,channelId,requestId,scope){return sendFile("/api/communications/attachment",file,{organizationId:scope.split("/")[0],expectedUserId:scope.split("/")[1],channelId,requestId},scope.split("/")[0],"File could not be sent.");}
-  },
   handovers: { accept: (reference) => rpc("handovers.accept",reference) },
   push: { async subscribe(subscription){await rpc("push.subscribe",subscription);}, async unsubscribe(endpoint){await rpc("push.unsubscribe",{endpoint});} },
   references: { allocate: (type, siteId) => rpc("references.allocate",{type,siteId}), async link(from,to,relation="related"){await rpc("links.add",{from,to,relation});}, links: (reference) => rpc("links.list",{reference}) },
