@@ -4,7 +4,7 @@
  */
 export const reservedAddresses = new Set([
   "api", "auth", "client", "invite", "design-system", "prototype", "statement", "contact", "platform", "console", "security", "app", "admin", "login", "signin", "sign-in",
-  "signup", "sign-up", "logout", "www", "help", "support", "status", "docs", "blog", "pricing", "about", "legal", "privacy", "terms", "static", "assets", "_next", "o", "vardren",
+  "modules", "signup", "sign-up", "logout", "www", "help", "support", "status", "docs", "blog", "pricing", "about", "legal", "privacy", "terms", "static", "assets", "_next", "o", "vardren",
 ]);
 const pattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const isCompanyAddress = (value: string | null | undefined): value is string => !!value && value.length >= 2 && value.length <= 63 && pattern.test(value) && !reservedAddresses.has(value);

@@ -31,7 +31,7 @@ export const samples: { [K in TemplateId]: TemplateData<K> } = {
   interviewInvite: { name: "Jordan Lee", role: "Security Officer", when: "2026-12-18T10:00:00Z", where: "Acme Security, 12 Harbour Street, Stranraer", url: `${U}/careers` },
   offerExtended: { name: "Jordan Lee", role: "Security Officer", company: "Acme Security", url: `${U}/offer#sample`, expires: "2026-12-23" },
   demoRequestReceived: { name: "Jordan Lee", company: "Acme Security" },
-  demoRequestInternal: { name: "Jordan Lee", email: "jordan@acme.example", company: "Acme Security", role: "Operations Director", size: "101-500", message: "We run rostering in spreadsheets and want to see the compliance matrix." },
+  demoRequestInternal: { name: "Jordan Lee", email: "jordan@acme.example", company: "Acme Security", role: "Operations Director", size: "101-500", country: "United Kingdom", interests: "Workforce Management, Compliance", message: "We run rostering in spreadsheets and want to see the compliance matrix." },
   companyWelcome: { name: "Kyle", company: "Acme Security", url: `${U}`, expires: soon },
   companySuspended: { name: "Kyle", company: "Acme Security", reason: "The subscription is overdue.", contact: "support@vardren.example" },
   companyReinstated: { name: "Kyle", company: "Acme Security", url: `${U}` },

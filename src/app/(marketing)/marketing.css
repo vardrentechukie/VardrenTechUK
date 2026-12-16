@@ -1,0 +1,127 @@
+/*
+ * Vardren marketing site tokens and surfaces.
+ * Scoped to the public website (the (marketing) route group) so the signed-in app is untouched.
+ * Palette: soft pastel washes, frosted glass cards, dark ink pills, signal indigo accent.
+ */
+
+.mk {
+  --mk-ink: #19191d;
+  --mk-ink-soft: #3a3a42;
+  --mk-muted: #5d5d68;
+  --mk-subtle: #8a8a96;
+  --mk-canvas: #f5f4f9;
+  --mk-line: rgba(25, 25, 29, 0.08);
+  --mk-signal: #635bdf;
+  --mk-signal-soft: #ecebfd;
+
+  --mk-lavender: #e7e4fb;
+  --mk-blush: #f9e6e8;
+  --mk-mint: #dff1ec;
+  --mk-sky: #e0ebf7;
+  --mk-butter: #f6edc9;
+  --mk-peach: #f6e4d8;
+
+  --mk-glass: rgba(255, 255, 255, 0.72);
+  --mk-glass-strong: rgba(255, 255, 255, 0.88);
+  --mk-glass-line: rgba(255, 255, 255, 0.85);
+  --mk-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 60px -32px rgba(25, 25, 29, 0.28);
+  --mk-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 40px 90px -40px rgba(25, 25, 29, 0.4);
+  --mk-radius: 28px;
+
+  background: var(--mk-canvas);
+  color: var(--mk-muted);
+  font-family: var(--font-sans);
+}
+
+.mk ::selection {
+  background: var(--mk-ink);
+  color: #fff;
+}
+
+/* Frosted glass card */
+.mk-glass {
+  background: var(--mk-glass);
+  border: 1px solid var(--mk-glass-line);
+  box-shadow: var(--mk-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* Large pastel wash used behind the hero and closing call to action */
+.mk-wash {
+  background:
+    radial-gradient(52rem 34rem at 12% 8%, var(--mk-lavender), transparent 62%),
+    radial-gradient(46rem 30rem at 92% 18%, var(--mk-blush), transparent 60%),
+    radial-gradient(40rem 30rem at 70% 92%, var(--mk-mint), transparent 62%),
+    radial-gradient(36rem 26rem at 6% 88%, var(--mk-sky), transparent 60%),
+    var(--mk-canvas);
+}
+
+/* Faint grid, as on product artwork boards */
+.mk-grid {
+  background-image:
+    linear-gradient(to right, rgba(25, 25, 29, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(25, 25, 29, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+/* Module marquee */
+.mk-marquee {
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+.mk-marquee-track {
+  animation: mk-marquee 48s linear infinite;
+}
+.mk-marquee:hover .mk-marquee-track,
+.mk-marquee:focus-within .mk-marquee-track {
+  animation-play-state: paused;
+}
+@keyframes mk-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Entrance and float motion */
+.mk-rise {
+  animation: mk-rise 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+.mk-float {
+  animation: mk-float 7s ease-in-out infinite;
+}
+.mk-float-slow {
+  animation: mk-float 9s ease-in-out -3s infinite;
+}
+.mk-pulse {
+  animation: mk-pulse 2.4s ease-out infinite;
+}
+@keyframes mk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes mk-float {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes mk-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(22, 163, 74, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-marquee-track,
+  .mk-rise,
+  .mk-float,
+  .mk-float-slow,
+  .mk-pulse {
+    animation: none;
+  }
+}
