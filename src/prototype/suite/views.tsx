@@ -15,6 +15,7 @@ import { collectionById } from "@/config/suite/collections";
 import { suite, SuiteError, useLoad, type EmployeeLite, type Row } from "./client";
 import { CollectionView, Page, Panel, RecordDrawer as RecordDrawerLazy } from "./collection-view";
 import { useDirectory } from "./directory";
+import { takeCreate } from "./intent";
 import { FieldInput } from "./fields";
 import { AccountActions, AccountBadge, type AccountInfo } from "./account-actions";
 import { Avatar } from "@/components/ui/avatar";
@@ -49,6 +50,8 @@ export function Employees() {
   const [openId, setOpenId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const { data, error, loading, reload } = useLoad<EmployeeLite[]>(() => suite("employees.list", { q: query || undefined }), query);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the form requested from the top bar, once
+  React.useEffect(() => { if (takeCreate("employees")) setAdding(true); }, []);
   const columns: Column<EmployeeLite>[] = [
     { key: "number", header: "No.", cell: (row) => <span className="font-mono text-xs">{row.number}</span>, sortValue: (row) => row.number },
     { key: "name", header: "Name", cell: (row) => <span className="font-medium">{row.name}</span>, sortValue: (row) => row.name },
@@ -189,6 +192,11 @@ export function Roster() {
   const start = mode === "week" ? from : isoDay(new Date(mondayOf(month)));
   const span = mode === "week" ? 7 : 42;
   const { data, error, loading, reload } = useLoad<RosterData>(() => suite("workforce.roster", { from: start, days: span, siteId: siteId || undefined }), `${start}|${span}|${siteId}`);
+  React.useEffect(() => {
+    if (!data || !takeCreate("shifts")) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the form requested from the top bar, once
+    if (data.canManage) setCreating(true); else toast({ title: "You can view the roster but not add shifts" });
+  }, [data]);
   const days = Array.from({ length: 7 }, (_, index) => isoDay(new Date(Date.parse(from) + index * 86_400_000)));
   const shift = (offset: number) => setFrom(isoDay(new Date(Date.parse(from) + offset * 86_400_000)));
   const nameOf = (id: string | null) => data?.employees.find((person) => person.id === id)?.name ?? "";

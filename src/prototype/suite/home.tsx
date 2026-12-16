@@ -4,8 +4,8 @@ import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { groupLabels } from "@/config/suite/apps";
-import type { App, AppGroup } from "@/config/suite/types";
+import { sidebarAreas, sidebarNames } from "@/config/suite/apps";
+import type { App, AppId } from "@/config/suite/types";
 import { suite, useLoad, type SuiteApps } from "./client";
 import { iconFor } from "./icons";
 import { useNow } from "@/lib/use-now";
@@ -17,7 +17,6 @@ type Overview = {
   upcoming: { id: string; kind: string; title: string; sub: string; when: string; app: string; collection: string; tone: "info" | "warning" }[];
 };
 type Go = (app: string | null, nav?: string) => void;
-const groups: AppGroup[] = ["security", "people", "business"];
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const mondayOf = (ms: number) => { const d = new Date(ms); d.setUTCHours(0, 0, 0, 0); return d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY; };
@@ -118,9 +117,9 @@ export function HomeView({ data, go, onSearch }: { data: SuiteApps; go: Go; onSe
         </section>
       </div>
       <div className="grid gap-4">
-        {groups.map((group) => { const list = data.apps.filter((app) => app.group === group && app.id !== "workplace"); if (!list.length) return null; return (
-          <section key={group} aria-label={groupLabels[group]} className="grid gap-2"><h2 className="px-1 text-sm font-semibold text-fg-secondary">{groupLabels[group]}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((app) => { const Icon = iconFor(app.icon); return <button key={app.id} type="button" onClick={() => go(app.id, app.nav[0]?.id)} className="soft-card flex items-start gap-3 p-4 text-left transition-transform hover:-translate-y-0.5"><span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary-subtle text-primary"><Icon className="size-5" aria-hidden /></span><span className="grid gap-0.5"><span className="font-semibold">{app.name}</span><span className="line-clamp-2 text-xs text-fg-secondary">{app.description}</span></span></button>; })}</div></section>); })}
+        {sidebarAreas.filter((area) => area.label).map((area) => { const list = area.apps.map((id) => data.apps.find((app) => app.id === id)).filter((app): app is App => !!app); if (!list.length) return null; return (
+          <section key={area.id} aria-label={area.label!} className="grid gap-2"><h2 className="px-1 text-sm font-semibold text-fg-secondary">{area.label}</h2>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((app) => { const Icon = iconFor(app.icon); return <button key={app.id} type="button" onClick={() => go(app.id, app.nav[0]?.id)} className="soft-card flex items-start gap-3 p-4 text-left transition-transform hover:-translate-y-0.5"><span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary-subtle text-primary"><Icon className="size-5" aria-hidden /></span><span className="grid gap-0.5"><span className="font-semibold">{sidebarNames[app.id as AppId] ?? app.name}</span><span className="line-clamp-2 text-xs text-fg-secondary">{app.description}</span></span></button>; })}</div></section>); })}
       </div>
     </div>
   );
