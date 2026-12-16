@@ -20,17 +20,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#080F1F" }, { media: "(prefers-color-scheme: dark)", color: "#0c0d12" }],
+  themeColor: "#F5F4F9",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-const themeScript = `try{var q=new URLSearchParams(location.search).get('theme');if(q==='dark'||q==='light')localStorage.setItem('vardren-theme',q);var t=localStorage.getItem('vardren-theme');document.documentElement.dataset.theme=(t==='light'?'light':'dark')}catch(e){}`;
+const themeScript = `try{localStorage.removeItem('vardren-theme');document.documentElement.dataset.theme='light'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB" data-theme="dark" suppressHydrationWarning className="h-full">
+    <html lang="en-GB" data-theme="light" suppressHydrationWarning className="h-full">
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

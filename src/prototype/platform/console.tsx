@@ -1,11 +1,10 @@
 "use client";
 import * as React from "react";
-import { Building2, Activity, ScrollText, Plus, ShieldAlert, Search, Pause, Play, CheckCircle2, Sun, Moon, KeyRound, LifeBuoy } from "lucide-react";
+import { Building2, Activity, ScrollText, Plus, ShieldAlert, Search, Pause, Play, CheckCircle2, KeyRound, LifeBuoy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useTheme } from "@/components/providers/theme-provider";
 import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
 import { plans } from "@/domain/brand";
@@ -40,7 +39,6 @@ export function PlatformConsole() {
   const [creating, setCreating] = React.useState(false);
   const [suspending, setSuspending] = React.useState<Company | null>(null);
   const [pinFor, setPinFor] = React.useState<null | (() => Promise<void>)>(null);
-  const { theme, toggle } = useTheme();
 
   const load = React.useCallback(async () => {
     try { setData(await call<Overview>("platform.overview")); setState("ready"); }
@@ -64,11 +62,11 @@ export function PlatformConsole() {
     await attempt();
   }, [load]);
 
-  if (state === "loading") return <Shell theme={theme} toggle={toggle}><p className="m-auto text-sm text-fg-muted">Loading…</p></Shell>;
-  if (state === "signin") return <Shell theme={theme} toggle={toggle}><Gate title="Sign in first" body="Sign in to Vardren with your platform administrator account, then open this page again." href="/prototype" action="Go to sign-in" /></Shell>;
-  if (state === "mfa") return <Shell theme={theme} toggle={toggle}><Gate title="Two-step sign-in required" body="Turn on two-step sign-in for your account before using the Platform Console." href="/prototype" action="Open Vardren" /></Shell>;
-  if (state === "denied") return <Shell theme={theme} toggle={toggle}><Gate title="Not found" body="This page does not exist." href="/prototype" action="Go to Vardren" /></Shell>;
-  if (state === "error" || !data) return <Shell theme={theme} toggle={toggle}><Gate title="Could not load" body="The console could not load. Retry in a moment." onAction={() => { setState("loading"); void load(); }} action="Retry" /></Shell>;
+  if (state === "loading") return <Shell><p className="m-auto text-sm text-fg-muted">Loading…</p></Shell>;
+  if (state === "signin") return <Shell><Gate title="Sign in first" body="Sign in to Vardren with your platform administrator account, then open this page again." href="/prototype" action="Go to sign-in" /></Shell>;
+  if (state === "mfa") return <Shell><Gate title="Two-step sign-in required" body="Turn on two-step sign-in for your account before using the Platform Console." href="/prototype" action="Open Vardren" /></Shell>;
+  if (state === "denied") return <Shell><Gate title="Not found" body="This page does not exist." href="/prototype" action="Go to Vardren" /></Shell>;
+  if (state === "error" || !data) return <Shell><Gate title="Could not load" body="The console could not load. Retry in a moment." onAction={() => { setState("loading"); void load(); }} action="Retry" /></Shell>;
 
   const list = data.companies.filter((item) => !query || `${item.name} ${item.slug}`.toLowerCase().includes(query.toLowerCase()));
   const suspendedCount = data.companies.filter((item) => item.suspended_at).length;
@@ -76,7 +74,7 @@ export function PlatformConsole() {
     { id: "health", label: "Platform health", icon: Activity }, { id: "audit", label: "Audit trail", icon: ScrollText, count: data.audit.length }] as const;
 
   return (
-    <Shell theme={theme} toggle={toggle} admin={data.admin.email}
+    <Shell admin={data.admin.email}
       nav={<nav aria-label="Platform" className="grid gap-0.5">{nav.map((item) => (
         <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined}
           className={cn("flex h-10 items-center gap-2.5 rounded-full px-3 text-sm transition-colors", view === item.id ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-muted hover:bg-nav-hover hover:text-fg")}>
@@ -155,14 +153,13 @@ export function PlatformConsole() {
   );
 }
 
-function Shell({ children, nav, admin, theme, toggle }: { children: React.ReactNode; nav?: React.ReactNode; admin?: string; theme: string; toggle: () => void }) {
+function Shell({ children, nav, admin }: { children: React.ReactNode; nav?: React.ReactNode; admin?: string }) {
   return (
     <div className="flex h-dvh gap-3 p-0 text-fg md:p-3">
       <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
         <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
         <div className="flex-1 p-2">{nav}</div>
-        <div className="grid gap-1 p-4 text-xs text-fg-muted">{admin && <span className="truncate">{admin}</span>}
-          <button onClick={toggle} className="soft-pill flex h-9 items-center gap-2 px-3 text-left hover:text-fg">{theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} {theme === "dark" ? "Light" : "Dark"} theme</button></div>
+        <div className="grid gap-1 p-4 text-xs text-fg-muted">{admin && <span className="truncate">{admin}</span>}</div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex min-h-14 items-center gap-2 rounded-b-[28px] bg-deep-navy px-3 pt-[env(safe-area-inset-top)] text-white md:hidden"><Wordmark tone="reverse" height={18} /><Badge tone="info">Platform</Badge></div>

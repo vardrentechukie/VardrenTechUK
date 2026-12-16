@@ -12,8 +12,8 @@ export function Splash({ message = "Opening your workspace" }: { message?: strin
   const name = brand?.appName;
   return (
     <div role="status" aria-live="polite" aria-label={message} className="relative grid h-full min-h-dvh place-items-center overflow-hidden bg-deep-navy px-6 text-white">
-      <div aria-hidden className="absolute -left-24 top-[-6rem] size-[26rem] animate-[splash-float_7s_ease-in-out_infinite] rounded-full bg-[#635BDF]/45 blur-3xl" />
-      <div aria-hidden className="absolute -right-20 bottom-[-5rem] size-[24rem] animate-[splash-float_9s_ease-in-out_infinite_reverse] rounded-full bg-[#3b36a8]/50 blur-3xl" />
+      <div aria-hidden className="absolute -left-24 top-[-6rem] size-[26rem] animate-[splash-float_7s_ease-in-out_infinite] rounded-full bg-[#635BDF]/40 blur-3xl" />
+      <div aria-hidden className="absolute -right-20 bottom-[-5rem] size-[24rem] animate-[splash-float_9s_ease-in-out_infinite_reverse] rounded-full bg-[#a5a0f0]/25 blur-3xl" />
       <div className="relative grid justify-items-center gap-8">
         <div className="relative grid size-40 place-items-center">
           <span aria-hidden className="absolute inset-0 animate-[splash-ring_1.6s_linear_infinite] rounded-full border-2 border-white/10 border-t-[#8f89ff]" />
