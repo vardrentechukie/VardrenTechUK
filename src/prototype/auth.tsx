@@ -180,25 +180,29 @@ export function AuthFlow() {
   };
 
   return (
-    <div onClickCapture={()=>{authInteraction.current=true;}} onChangeCapture={()=>{authInteraction.current=true;}} className="grid h-full overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <aside className="glow-top relative hidden flex-col justify-between overflow-hidden border-r border-border bg-background p-10 text-fg lg:flex">
-        <div aria-hidden className="grid-fade pointer-events-none absolute inset-0 opacity-70" />
-        <div className="relative z-10"><Wordmark tenant tone="auto" height={30} /></div>
+    <div onClickCapture={()=>{authInteraction.current=true;}} onChangeCapture={()=>{authInteraction.current=true;}} className="auth-shell grid h-full overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <aside className="auth-brand-panel relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:flex">
+        <div aria-hidden className="pointer-events-none absolute inset-0 auth-brand-orb" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 -right-20 size-[28rem] rounded-full border border-white/10" />
+        <div className="relative z-10"><Wordmark tenant tone="reverse" height={30} /></div>
         <div className="relative z-10 grid gap-4">
-          {loginBrand?.login.headline ? <p className="text-4xl font-semibold leading-[1.1] tracking-[-0.03em] text-fg">{loginBrand.login.headline}</p> : <p className="text-4xl font-semibold leading-[1.1] tracking-[-0.03em] text-fg">Empowering<br />the frontline.</p>}
-          <p className="max-w-sm text-fg-muted">{loginBrand?.login.message || "One platform for officers, stewards, responders and control rooms. Built for the shift, not the desk."}</p>
-          <PoweredByVardren className="text-nav-muted" />
+          {loginBrand?.login.headline ? <p className="max-w-lg text-4xl font-semibold leading-[1.05] tracking-[-0.04em]">{loginBrand.login.headline}</p> : <p className="max-w-lg text-4xl font-semibold leading-[1.05] tracking-[-0.04em]">Everything your team needs.<br /><span className="text-[#c0b5ff]">In one calm workspace.</span></p>}
+          <p className="max-w-sm text-white/70">{loginBrand?.login.message || "Incidents, intelligence, communications and records — connected for every shift."}</p>
+          <div className="mt-3 grid max-w-sm gap-2 text-sm text-white/80">
+            <p className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur">One secure place for the work that matters.</p>
+            <p className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur">Built for teams that need clarity under pressure.</p>
+          </div>
+          <PoweredByVardren className="text-white/50" />
         </div>
-        <div className="relative z-10 grid gap-2 text-sm text-nav-muted">
-          <p className="flex items-center gap-2"><ShieldCheck className="size-4 text-primary" /> Access is restricted to authorised personnel of your organisation.</p>
-          <p className="flex items-center gap-2"><Lock className="size-4 text-primary" /> Every sign-in is recorded. Records you view are audited.</p>
+        <div className="relative z-10 grid gap-2 text-sm text-white/60">
+          <p className="flex items-center gap-2"><ShieldCheck className="size-4 text-[#c0b5ff]" /> Authorised access for your organisation.</p>
+          <p className="flex items-center gap-2"><Lock className="size-4 text-[#c0b5ff]" /> Every sign-in is recorded and audited.</p>
         </div>
-        <svg aria-hidden className="absolute -right-24 bottom-24 size-[420px] text-border-strong" viewBox="0 0 200 200"><circle cx="100" cy="100" r="98" fill="none" stroke="currentColor" strokeWidth="1" /><circle cx="100" cy="100" r="70" fill="none" stroke="currentColor" strokeWidth="1" /><circle cx="100" cy="100" r="42" fill="none" stroke="currentColor" strokeWidth="1" /><circle cx="142" cy="100" r="6" fill="#2563EB" /></svg>
       </aside>
 
-      <main className="flex min-h-full flex-col bg-background">
+      <main className="auth-form-panel flex min-h-full flex-col bg-background">
         <div className="flex items-center justify-between p-5 lg:hidden"><Wordmark tenant tone="auto" height={26} /></div>
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-10 lg:max-w-md">
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-10 lg:max-w-md lg:px-10">
           {progress >= 0 && <div className="flex gap-1.5" aria-label={`Step ${progress + 1} of 5`}>{[0, 1, 2, 3, 4].map((i) => <span key={i} className={cn("h-1 flex-1 rounded-full", i <= progress ? "bg-primary" : "bg-border")} />)}</div>}
 
           {step === "org" && <>

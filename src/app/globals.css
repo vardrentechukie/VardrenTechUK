@@ -141,6 +141,11 @@
 body { font-feature-settings: "cv11", "ss01", "ss03"; letter-spacing: -0.005em; }
 h1, h2, h3 { letter-spacing: -0.02em; }
 
+.auth-shell { background: var(--background); }
+.auth-brand-panel { background: radial-gradient(circle at 78% 12%, #413278 0, transparent 42%), linear-gradient(145deg, #10101b 0%, #181827 55%, #2b254a 100%); }
+.auth-brand-orb { background: radial-gradient(circle at 74% 24%, rgb(192 181 255 / .28), transparent 28%), radial-gradient(circle at 18% 85%, rgb(88 77 200 / .22), transparent 35%); }
+.auth-form-panel { background: linear-gradient(145deg, var(--background) 0%, #f4f2fb 100%); }
+
 @utility glass { background: color-mix(in srgb, var(--background) 72%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); }
 @utility glow-top { background-image: var(--glow); background-repeat: no-repeat; }
 @utility hairline { box-shadow: 0 0 0 1px var(--border); }

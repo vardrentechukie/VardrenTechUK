@@ -26,11 +26,11 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-const themeScript = `try{var q=new URLSearchParams(location.search).get('theme');if(q==='dark'||q==='light')localStorage.setItem('vardren-theme',q);var t=localStorage.getItem('vardren-theme');document.documentElement.dataset.theme=(t==='light'?'light':'dark')}catch(e){}`;
+const themeScript = `try{var q=new URLSearchParams(location.search).get('theme');if(q==='dark'||q==='light')localStorage.setItem('vardren-theme',q);var t=localStorage.getItem('vardren-theme');document.documentElement.dataset.theme=(t==='dark'?'dark':'light')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB" data-theme="dark" suppressHydrationWarning className="h-full">
+    <html lang="en-GB" data-theme="light" suppressHydrationWarning className="h-full">
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
