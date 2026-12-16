@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { suite, useLoad } from "./client";
 import { Page } from "./collection-view";
 import { useNow } from "@/lib/use-now";
+import { ShiftsToAccept } from "./schedule";
 
 /** One thing on a calendar. Dates are plain YYYY-MM-DD so there is no time-zone drift. */
 export type CalEvent = { id: string; kind: "shift" | "leave" | "training" | "open"; title: string; sub?: string; shiftKind?: string; start: string; end: string; status?: string; who?: string; raw?: unknown };
@@ -113,7 +114,7 @@ export function MyCalendar() {
   const [month, setMonth] = React.useState(() => monthStart(Date.now()));
   const [selected, setSelected] = React.useState(() => isoDay(Date.now()));
   const from = isoDay(mondayOf(month));
-  const { data, error, loading } = useLoad<{ events: (Omit<CalEvent, "who"> & { collection: string })[]; linked: boolean }>(() => suite("calendar.mine", { from, days: 42 }), from);
+  const { data, error, loading, reload } = useLoad<{ events: (Omit<CalEvent, "who"> & { collection: string })[]; linked: boolean }>(() => suite("calendar.mine", { from, days: 42 }), from);
   const events = (data?.events ?? []) as CalEvent[];
   const next = events.filter((event) => event.kind === "shift" && event.start >= isoDay(now)).sort((a, b) => a.start.localeCompare(b.start))[0];
   return (
@@ -121,6 +122,7 @@ export function MyCalendar() {
       {error ? <p className="text-sm text-fg-muted">{error}</p> : data && !data.linked ? <p className="soft-card p-4 text-sm text-fg-secondary">Your account is not linked to an employee record yet, so there is nothing to show. Ask HR to link it.</p> : (
         <>
           {next && <div className="soft-card flex flex-wrap items-center gap-3 bg-gradient-to-r from-primary-subtle to-surface-raised p-4"><span className="grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground"><CalendarDays className="size-5" /></span><div><p className="text-xs text-fg-secondary">Next shift</p><p className="text-sm font-semibold">{new Date(next.start).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} · {next.title}</p><p className="text-xs text-fg-secondary">{next.sub}</p></div></div>}
+          <ShiftsToAccept events={events} onDone={reload} />
           <Legend items={shiftLegend.filter((item) => ["Day", "Early", "Late", "Night", "Leave", "Training"].includes(item.label))} />
           <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
             <MonthGrid month={month} events={events} selected={selected} onSelect={setSelected} />

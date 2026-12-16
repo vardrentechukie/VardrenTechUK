@@ -31,7 +31,7 @@ export function Panel({ title, action, children, className }: { title: string; a
 
 function Shell({ embedded, title, sub, actions, children }: { embedded?: boolean; title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   if (!embedded) return <Page title={title} sub={sub} actions={actions}>{children}</Page>;
-  return <div className="grid gap-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{actions}</div>{children}</div>;
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{actions}</div>{children}</div>;
 }
 
 /** The list for one collection, with filters, a create form and the record drawer. Everything else in the suite is built from this. */

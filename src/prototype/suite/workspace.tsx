@@ -17,7 +17,8 @@ import { requestCreate } from "./intent";
 import { suite, useLoad, type SuiteApps } from "./client";
 import { DirectoryProvider } from "./directory";
 import { CollectionView, Page } from "./collection-view";
-import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Roster, Sites, Tiles, Timesheets, type Go } from "./views";
+import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Sites, Tiles, Timesheets, type Go } from "./views";
+import { OpenShifts, Schedule, SitesAndCover } from "./schedule";
 import { MyCalendar } from "./calendar";
 import { useAppHeader } from "@/lib/use-app-header";
 import { HomeView, navIdFor } from "./home";
@@ -304,7 +305,9 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view:
   switch (view) {
     case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles app={app.id} go={inApp} title={`${app.name}`} sub={app.description} />;
     case "employees": return <Employees />;
-    case "roster": return <Roster />;
+    case "roster": return <Schedule go={inApp} />;
+    case "open-shifts": return <OpenShifts />;
+    case "cover": return <SitesAndCover go={inApp} />;
     case "my-calendar": return <MyCalendar />;
     case "compliance-matrix": return <ComplianceMatrix />;
     case "compliance-audit": return <ComplianceMatrix gapsOnly title="Audit preparation: gaps and expiries" />;

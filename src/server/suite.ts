@@ -57,6 +57,8 @@ export async function myEmployee(ctx: Context): Promise<EmployeeRow | null> {
 }
 
 // ------------------------------------------------------------------ access rules
+/** A shift a manager has not published yet. Only people who manage the roster see it, and nobody is told about it until it is published. Older shifts have no flag and count as published. */
+export const isDraft = (data: Record<string, unknown>) => data.published === false;
 const siteOk = (ctx: Context, siteId: string | null) => !siteId || ctx.officer.role === "admin" || ctx.sites.some((site: { id: string }) => site.id === siteId);
 
 function readable(ctx: Context, col: Collection, row: Pick<RecordRow, "employee_id" | "site_id" | "owner_id" | "created_by">, me: EmployeeRow | null) {
@@ -108,7 +110,7 @@ const payload = (col: Collection, row: RecordRow) => ({ ...row, collection: col.
 
 // ------------------------------------------------------------------ records
 const listInput = z.object({ collection: z.string().max(60), status: z.array(z.string().max(40)).max(12).optional(), employeeId: uuid.optional(), siteId: uuid.optional(), q: z.string().max(100).optional(), limit: z.number().int().min(1).max(500).default(200) });
-const createInput = z.object({ collection: z.string().max(60), data: z.record(z.string(), z.unknown()), employeeId: uuid.nullish(), siteId: uuid.nullish() });
+const createInput = z.object({ collection: z.string().max(60), data: z.record(z.string(), z.unknown()), employeeId: uuid.nullish(), siteId: uuid.nullish(), draft: z.boolean().optional() });
 const updateInput = z.object({ id: uuid, version: z.number().int().min(1), data: z.record(z.string(), z.unknown()), employeeId: uuid.nullish(), siteId: uuid.nullish() });
 const transitionInput = z.object({ id: uuid, to: z.string().max(40), version: z.number().int().min(1).optional(), note: z.string().trim().max(2000).optional() });
 
@@ -180,7 +182,7 @@ async function list(ctx: Context, raw: unknown) {
   const { data, error } = await query;
   fail(error, "Records could not be loaded.");
   const q = input.q?.toLowerCase();
-  const rows = ((data ?? []) as RecordRow[]).filter((row) => readable(ctx, col, row, me) && (!q || JSON.stringify(row.data).toLowerCase().includes(q) || row.reference.toLowerCase().includes(q)));
+  const rows = ((data ?? []) as RecordRow[]).filter((row) => readable(ctx, col, row, me) && (full || col.id !== "shifts" || !isDraft(row.data)) && (!q || JSON.stringify(row.data).toLowerCase().includes(q) || row.reference.toLowerCase().includes(q)));
   const people = await employeeNames(ctx, rows.map((row) => row.employee_id));
   return { collection: col.id, rows: rows.map((row) => ({ ...payload(col, row), employeeName: row.employee_id ? people.get(row.employee_id) ?? null : null, siteName: ctx.sites.find((site: { id: string; name: string }) => site.id === row.site_id)?.name ?? null })), canWrite: writable(ctx, col), canCreate: writable(ctx, col) || (!!col.selfCreate && !!me) };
 }
@@ -212,6 +214,7 @@ async function create(ctx: Context, raw: unknown) {
   await assertEmployee(ctx, employeeId);
   await assertSite(ctx, siteId);
   const data = cleanData(col, input.data);
+  if (col.id === "shifts" && input.draft && !own) data.published = false;
   await businessRules(ctx, col, null, data, employeeId, siteId);
   const db = dbOf(ctx);
   const { data: reference, error: referenceError } = await db.rpc("suite_next_reference", { p_organization_id: ctx.organization.id, p_collection: col.id, p_prefix: col.prefix });
@@ -220,7 +223,7 @@ async function create(ctx: Context, raw: unknown) {
   fail(error);
   await snapshot(ctx, row as RecordRow, "Created");
   await audit(ctx, `${col.label} created`, `suite:${col.id}`, String(reference));
-  if (col.id === "shifts" && employeeId) await announceShift(ctx, row as RecordRow, employeeId, "assigned");
+  if (col.id === "shifts" && employeeId && !isDraft(data)) await announceShift(ctx, row as RecordRow, employeeId, "assigned");
   if (col.id === "leave-requests" && employeeId) {
     const { data: asker } = await db.from("employees").select("first_name, last_name, line_manager_id").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
     const who = asker as { first_name: string; last_name: string; line_manager_id: string | null } | null;
@@ -243,7 +246,9 @@ async function update(ctx: Context, raw: unknown) {
   const siteId = col.site ? (input.siteId ?? row.site_id) : null;
   await assertEmployee(ctx, employeeId);
   await assertSite(ctx, siteId);
-  const data = cleanData(col, input.data);
+  // Keys that are not form fields (whether a shift is published, which roll forward made it) belong to the system and survive an edit.
+  const kept = Object.fromEntries(Object.entries(row.data).filter(([key]) => !col.fields.some((field) => field.key === key)));
+  const data = { ...kept, ...cleanData(col, input.data) };
   await businessRules(ctx, col, row, data, employeeId, siteId);
   const { data: next, error } = await dbOf(ctx).from("suite_records").update({ data, employee_id: employeeId, site_id: siteId, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
   fail(error, "Someone else changed this record. Reload it and try again.");
@@ -347,7 +352,7 @@ async function calendarMine(ctx: Context, raw: unknown) {
   ]);
   type R = { id: string; reference: string; status: string; site_id: string | null; data: Record<string, unknown> };
   const events = [
-    ...((shifts.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "shift", collection: "shifts", title: `${row.data.start}–${row.data.end}`, sub: [String(row.data.kind ?? "Shift"), siteName(ctx, row.site_id)].join(" · "), shiftKind: String(row.data.kind ?? "Day"), start: String(row.data.date), end: String(row.data.date), status: row.status })),
+    ...((shifts.data ?? []) as R[]).filter((row) => !isDraft(row.data)).map((row) => ({ id: row.id, kind: "shift", collection: "shifts", title: `${row.data.start}–${row.data.end}`, sub: [String(row.data.kind ?? "Shift"), siteName(ctx, row.site_id)].join(" · "), shiftKind: String(row.data.kind ?? "Day"), start: String(row.data.date), end: String(row.data.date), status: row.status })),
     ...((leave.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "leave", collection: "leave-requests", title: String(row.data.leaveType ?? "Leave"), sub: row.status === "submitted" ? "Waiting for approval" : "Approved", shiftKind: "", start: String(row.data.startDate), end: String(row.data.endDate ?? row.data.startDate), status: row.status })),
     ...((training.data ?? []) as R[]).map((row) => ({ id: row.id, kind: "training", collection: "training-records", title: String(row.data.course ?? "Training"), sub: "Booked", shiftKind: "", start: String(row.data.date), end: String(row.data.date), status: row.status })),
   ];
@@ -664,7 +669,7 @@ async function dashboard(ctx: Context, raw: unknown) {
       const { data: shifts } = await db.from("suite_records").select("status, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").gte("data->>date", today()).lte("data->>date", soon).limit(2000);
       const list = (shifts ?? []) as { status: string }[];
       tiles.push({ label: "Shifts in next 7 days", value: list.length, to: { collection: "shifts" } }, { label: "Open shifts", value: list.filter((row) => row.status === "open").length, tone: list.some((row) => row.status === "open") ? "warning" : "success", to: { collection: "shifts", statuses: ["open"] } },
-        { label: "Awaiting confirmation", value: list.filter((row) => row.status === "assigned").length, to: { collection: "shifts", statuses: ["assigned"] } }, { label: "Timesheets to approve", value: await counts(ctx, "timesheets", ["submitted"]), tone: "warning", to: { collection: "timesheets", statuses: ["submitted"] } },
+        { label: "Waiting for officer to accept", value: list.filter((row) => row.status === "assigned").length, to: { collection: "shifts", statuses: ["assigned"] } }, { label: "Timesheets to approve", value: await counts(ctx, "timesheets", ["submitted"]), tone: "warning", to: { collection: "timesheets", statuses: ["submitted"] } },
         { label: "Swap requests", value: await counts(ctx, "shift-swaps", ["requested", "agreed"]), to: { collection: "shift-swaps" } }, { label: "Overtime requests", value: await counts(ctx, "overtime", ["requested"]), to: { collection: "overtime", statuses: ["requested"] } });
       break;
     }
@@ -712,8 +717,9 @@ async function dashboard(ctx: Context, raw: unknown) {
       const me = await myEmployee(ctx);
       if (me) {
         const mine = async (collection: string, statuses?: string[]) => { let q = db.from("suite_records").select("id", { count: "exact", head: true }).eq("organization_id", ctx.organization.id).eq("collection", collection).eq("employee_id", me.id); if (statuses) q = q.in("status", statuses); return (await q).count ?? 0; };
-        const { data: next } = await db.from("suite_records").select("reference, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("employee_id", me.id).in("status", ["assigned", "confirmed"]).gte("data->>date", today()).order("data->>date", { ascending: true }).limit(1);
-        tiles.push({ label: "Next shift", value: next?.[0] ? `${next[0].data.date} ${next[0].data.start}` : "None rostered", to: { collection: "shifts" } }, { label: "Shifts to confirm", value: await mine("shifts", ["assigned"]), tone: "warning", to: { collection: "shifts", statuses: ["assigned"] } },
+        const { data: next } = await db.from("suite_records").select("reference, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("employee_id", me.id).in("status", ["assigned", "confirmed"]).gte("data->>date", today()).order("data->>date", { ascending: true }).limit(20);
+        const first = ((next ?? []) as { data: Record<string, unknown> }[]).find((row) => !isDraft(row.data));
+        tiles.push({ label: "Next shift", value: first ? `${first.data.date} ${first.data.start}` : "None rostered", to: { collection: "shifts" } }, { label: "Shifts to accept", value: await mine("shifts", ["assigned"]), tone: "warning", to: { collection: "shifts", statuses: ["assigned"] } },
           { label: "Leave awaiting approval", value: await mine("leave-requests", ["submitted"]), to: { collection: "leave-requests" } }, { label: "Training booked", value: await mine("training-records", ["booked"]), to: { collection: "training-records" } });
       }
       break;
@@ -767,9 +773,16 @@ async function roster(ctx: Context, raw: unknown) {
   const to = new Date(Date.parse(input.from) + (input.days - 1) * 86_400_000).toISOString().slice(0, 10);
   let query = dbOf(ctx).from("suite_records").select("*").eq("organization_id", ctx.organization.id).eq("collection", "shifts").gte("data->>date", input.from).lte("data->>date", to).limit(3000);
   if (input.siteId) query = query.eq("site_id", input.siteId);
-  const [{ data: shifts }, people, { data: cover }] = await Promise.all([query, employeesList(ctx, { status: ["active"] }), dbOf(ctx).from("suite_records").select("site_id, data").eq("organization_id", ctx.organization.id).eq("collection", "coverage").eq("status", "active")]);
+  const db = dbOf(ctx);
+  const [{ data: shifts }, people, { data: cover }, { data: leave }, { data: availability }] = await Promise.all([query, employeesList(ctx, { status: ["active"] }), db.from("suite_records").select("id, site_id, data").eq("organization_id", ctx.organization.id).eq("collection", "coverage").eq("status", "active"),
+    db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").eq("status", "approved").lte("data->>startDate", to).gte("data->>endDate", input.from).limit(2000),
+    db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "availability").eq("status", "current").limit(2000)]);
   const rows = ((shifts ?? []) as RecordRow[]).filter((row) => siteOk(ctx, row.site_id));
-  return { from: input.from, to, shifts: rows.map((row) => ({ id: row.id, reference: row.reference, status: row.status, version: row.version, employeeId: row.employee_id, siteId: row.site_id, ...row.data })), employees: people, coverage: ((cover ?? []) as { site_id: string | null; data: Record<string, unknown> }[]).map((row) => ({ siteId: row.site_id, ...row.data })), sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })), canManage: can(ctx, "workforce.manage") };
+  type Pick = { employee_id: string | null; data: Record<string, unknown> };
+  return { from: input.from, to, shifts: rows.map((row) => ({ id: row.id, reference: row.reference, status: row.status, version: row.version, employeeId: row.employee_id, siteId: row.site_id, ...row.data, published: !isDraft(row.data) })), employees: people,
+    coverage: ((cover ?? []) as { id: string; site_id: string | null; data: Record<string, unknown> }[]).filter((row) => siteOk(ctx, row.site_id)).map((row) => ({ id: row.id, siteId: row.site_id, ...row.data })),
+    leave: ((leave ?? []) as Pick[]).filter((row) => row.employee_id).map((row) => ({ employeeId: row.employee_id!, start: String(row.data.startDate), end: String(row.data.endDate ?? row.data.startDate), label: String(row.data.leaveType ?? "Leave") })),
+    availability: ((availability ?? []) as Pick[]).filter((row) => row.employee_id).map((row) => ({ employeeId: row.employee_id!, days: Array.isArray(row.data.days) ? row.data.days as string[] : [], from: row.data.from ? String(row.data.from) : null, until: row.data.until ? String(row.data.until) : null })), sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })), canManage: can(ctx, "workforce.manage") };
 }
 
 async function assign(ctx: Context, raw: unknown) {
@@ -792,8 +805,10 @@ async function assign(ctx: Context, raw: unknown) {
   fail(error, "Someone else changed this shift. Reload it and try again.");
   await snapshot(ctx, data as RecordRow, input.employeeId ? "Assigned" : "Unassigned");
   await audit(ctx, input.employeeId ? "Shift assigned" : "Shift unassigned", "suite:shifts", row.reference);
-  if (input.employeeId && input.employeeId !== row.employee_id) await announceShift(ctx, data as RecordRow, input.employeeId, "assigned");
-  else if (!input.employeeId && row.employee_id) await announceShift(ctx, row, row.employee_id, "cancelled");
+  if (!isDraft(row.data)) {
+    if (input.employeeId && input.employeeId !== row.employee_id) await announceShift(ctx, data as RecordRow, input.employeeId, "assigned");
+    else if (!input.employeeId && row.employee_id) await announceShift(ctx, row, row.employee_id, "cancelled");
+  }
   return { shift: { id: row.id, status: (data as RecordRow).status, version: (data as RecordRow).version, employeeId: input.employeeId }, warnings };
 }
 async function referenceFor(ctx: Context, collection: string) {
@@ -807,6 +822,147 @@ async function conflictsFor(ctx: Context, raw: unknown) {
   const input = z.object({ employeeId: uuid, data: z.record(z.string(), z.unknown()), siteId: uuid.nullish(), shiftId: uuid.optional() }).parse(raw);
   if (!anyCap(ctx, ["workforce.read", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view the roster.");
   return shiftConflicts(ctx, input.employeeId, input.data, input.shiftId ?? null, input.siteId ?? null);
+}
+
+// ------------------------------------------------------------------ scheduling: find cover, publish, roll forward, officer response
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const weekdayOf = (date: string) => weekdays[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7];
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const kindFor = (start: string, end: string) => { const s = minutes(start), e = minutes(end); if (e <= s || s >= 18 * 60) return "Night"; if (s < 9 * 60 && e <= 16 * 60) return "Early"; if (s >= 12 * 60) return "Late"; return "Day"; };
+
+/** Everyone who could work a shift, best first: green passes every check, amber needs a manager's override, red is blocked and says why. */
+async function candidates(ctx: Context, raw: unknown) {
+  const input = z.object({ shiftId: uuid }).parse(raw);
+  if (!can(ctx, "workforce.manage")) throw new HttpError(403, "Your account does not have permission to roster staff.");
+  const row = await loadRow(ctx, input.shiftId);
+  if (row.collection !== "shifts" || !siteOk(ctx, row.site_id)) throw new HttpError(404, "Not found.");
+  const people = (await employeesList(ctx, { status: ["active"] })).slice(0, 200);
+  const out: { employeeId: string; name: string; jobTitle: string | null; state: "ok" | "warn" | "blocked"; reasons: string[]; current: boolean }[] = [];
+  for (let index = 0; index < people.length; index += 10) {
+    const batch = people.slice(index, index + 10);
+    const results = await Promise.all(batch.map((person) => shiftConflicts(ctx, person.id, row.data, row.id, row.site_id)));
+    batch.forEach((person, i) => {
+      const list = results[i];
+      out.push({ employeeId: person.id, name: person.name, jobTitle: person.jobTitle ?? null, state: list.some((item) => item.blocking) ? "blocked" : list.length ? "warn" : "ok", reasons: list.map((item) => item.message), current: person.id === row.employee_id });
+    });
+  }
+  const order = { ok: 0, warn: 1, blocked: 2 } as const;
+  return out.sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
+}
+
+/** Publish the draft shifts in a date range: officers can then see them and each assigned officer is told. */
+async function publish(ctx: Context, raw: unknown) {
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), siteId: uuid.optional() }).parse(raw);
+  if (!can(ctx, "workforce.manage")) throw new HttpError(403, "Your account does not have permission to publish the roster.");
+  const db = dbOf(ctx);
+  let query = db.from("suite_records").select("*").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("data->>published", "false").gte("data->>date", input.from).lte("data->>date", input.to).limit(3000);
+  if (input.siteId) query = query.eq("site_id", input.siteId);
+  const { data, error } = await query;
+  fail(error);
+  const rows = ((data ?? []) as RecordRow[]).filter((row) => siteOk(ctx, row.site_id) && row.status !== "cancelled");
+  let published = 0, told = 0;
+  for (const row of rows) {
+    const { data: next, error: updateError } = await db.from("suite_records").update({ data: { ...row.data, published: true }, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
+    if (updateError || !next) continue;
+    published += 1;
+    await snapshot(ctx, next as RecordRow, "Published");
+    if (row.employee_id && row.status === "assigned") { await announceShift(ctx, next as RecordRow, row.employee_id, "assigned"); told += 1; }
+  }
+  if (published) await audit(ctx, `Roster published (${published} shifts)`, "suite:shifts", `${input.from} to ${input.to}`);
+  return { published, told, skipped: rows.length - published };
+}
+
+/**
+ * Turn each site's cover plan into draft shifts for the coming weeks. Running it twice adds nothing: a post that already has its shifts is left alone.
+ * With keepOfficers, whoever worked the same post a week earlier is put back on it, but only when every check passes.
+ */
+async function rollForward(ctx: Context, raw: unknown) {
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), weeks: z.number().int().min(1).max(8), siteId: uuid.optional(), keepOfficers: z.boolean().default(true) }).parse(raw);
+  if (!can(ctx, "workforce.manage")) throw new HttpError(403, "Your account does not have permission to roster staff.");
+  const db = dbOf(ctx);
+  const to = addDays(input.from, input.weeks * 7 - 1);
+  let rulesQuery = db.from("suite_records").select("id, site_id, data").eq("organization_id", ctx.organization.id).eq("collection", "coverage").eq("status", "active");
+  if (input.siteId) rulesQuery = rulesQuery.eq("site_id", input.siteId);
+  const { data: ruleRows, error: rulesError } = await rulesQuery;
+  fail(rulesError);
+  const rules = ((ruleRows ?? []) as { id: string; site_id: string | null; data: Record<string, unknown> }[]).filter((rule) => rule.site_id && siteOk(ctx, rule.site_id));
+  if (!rules.length) throw new HttpError(400, "There is no cover plan to roll forward. Add the posts each site needs first.");
+  const { data: existingRows, error: existingError } = await db.from("suite_records").select("id, status, employee_id, site_id, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").gte("data->>date", addDays(input.from, -7)).lte("data->>date", to).neq("status", "cancelled").limit(10000);
+  fail(existingError);
+  const existing = (existingRows ?? []) as { id: string; status: string; employee_id: string | null; site_id: string | null; data: Record<string, unknown> }[];
+  const slot = (siteId: string | null, date: string, start: unknown, end: unknown, post: unknown) => `${siteId}|${date}|${start}|${end}|${post ?? ""}`;
+  const taken = new Map<string, number>();
+  const before = new Map<string, string[]>();
+  for (const row of existing) {
+    const key = slot(row.site_id, String(row.data.date), row.data.start, row.data.end, row.data.post);
+    taken.set(key, (taken.get(key) ?? 0) + 1);
+    if (row.employee_id) before.set(key, [...(before.get(key) ?? []), row.employee_id]);
+  }
+  const rollId = crypto.randomUUID();
+  let created = 0, assigned = 0;
+  for (let day = 0; day < input.weeks * 7; day += 1) {
+    const date = addDays(input.from, day);
+    for (const rule of rules) {
+      const d = rule.data;
+      const days = Array.isArray(d.days) ? (d.days as string[]) : [];
+      if (days.length && !days.includes(weekdayOf(date))) continue;
+      const start = String(d.start ?? ""), end = String(d.end ?? "");
+      if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) continue;
+      const key = slot(rule.site_id, date, start, end, d.description);
+      const need = Math.max(0, Number(d.headcount ?? 1) - (taken.get(key) ?? 0));
+      const previous = input.keepOfficers ? [...(before.get(slot(rule.site_id, addDays(date, -7), start, end, d.description)) ?? [])] : [];
+      for (let n = 0; n < need; n += 1) {
+        if (created >= 2000) break;
+        const data: Record<string, unknown> = { date, start, end, kind: kindFor(start, end), post: d.description ?? null, qualifications: Array.isArray(d.qualifications) ? d.qualifications : [], published: false, rollId };
+        let employeeId: string | null = null;
+        while (!employeeId && previous.length) {
+          const candidate = previous.shift()!;
+          if (!(await shiftConflicts(ctx, candidate, data, null, rule.site_id)).length) employeeId = candidate;
+        }
+        const { error } = await db.from("suite_records").insert({ organization_id: ctx.organization.id, collection: "shifts", reference: await referenceFor(ctx, "shifts"), status: employeeId ? "assigned" : "open", sensitivity: "standard", employee_id: employeeId, site_id: rule.site_id, owner_id: ctx.user.id, created_by: ctx.user.id, data });
+        fail(error);
+        created += 1; if (employeeId) assigned += 1;
+        taken.set(key, (taken.get(key) ?? 0) + 1);
+        if (employeeId) before.set(key, [...(before.get(key) ?? []), employeeId]);
+      }
+    }
+  }
+  if (created) await audit(ctx, `Roster rolled forward (${created} draft shifts)`, "suite:shifts", `${input.from} to ${to}`);
+  return { rollId, created, assigned, from: input.from, to };
+}
+
+/** Take back a roll forward: removes the draft shifts it made, as long as they are still unpublished. */
+async function undoRoll(ctx: Context, raw: unknown) {
+  const input = z.object({ rollId: uuid }).parse(raw);
+  if (!can(ctx, "workforce.manage")) throw new HttpError(403, "Your account does not have permission to roster staff.");
+  const db = dbOf(ctx);
+  const { data, error } = await db.from("suite_records").select("id, site_id").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("data->>rollId", input.rollId).eq("data->>published", "false").in("status", ["open", "assigned"]).limit(3000);
+  fail(error);
+  const ids = ((data ?? []) as { id: string; site_id: string | null }[]).filter((row) => siteOk(ctx, row.site_id)).map((row) => row.id);
+  for (let index = 0; index < ids.length; index += 200) {
+    const { error: deleteError } = await db.from("suite_records").delete().eq("organization_id", ctx.organization.id).in("id", ids.slice(index, index + 200));
+    fail(deleteError);
+  }
+  if (ids.length) await audit(ctx, `Roll forward undone (${ids.length} draft shifts removed)`, "suite:shifts", input.rollId);
+  return { removed: ids.length };
+}
+
+/** An officer accepts or declines a published shift they have been given. Declining hands it back as an open shift. */
+async function respond(ctx: Context, raw: unknown) {
+  const input = z.object({ id: uuid, accept: z.boolean(), reason: z.string().trim().max(500).optional() }).parse(raw);
+  const me = await myEmployee(ctx);
+  const row = await loadRow(ctx, input.id);
+  if (!me || row.collection !== "shifts" || row.employee_id !== me.id || isDraft(row.data)) throw new HttpError(404, "Not found.");
+  if (row.status !== "assigned") throw new HttpError(409, row.status === "confirmed" ? "You have already accepted this shift." : "This shift can no longer be accepted or declined.");
+  if (input.accept) await assertShiftAssignable(ctx, me.id, row.data, row.id);
+  const update = input.accept
+    ? { status: "confirmed", employee_id: me.id, data: { ...row.data, acceptedAt: new Date().toISOString() } }
+    : { status: "open", employee_id: null, data: { ...row.data, declinedBy: me.id, declinedAt: new Date().toISOString(), declineReason: input.reason ?? null } };
+  const { data, error } = await dbOf(ctx).from("suite_records").update({ ...update, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
+  fail(error, "This shift was changed. Reload and try again.");
+  await snapshot(ctx, data as RecordRow, input.accept ? "Accepted by officer" : `Declined by officer${input.reason ? `: ${input.reason}` : ""}`);
+  await audit(ctx, input.accept ? "Shift accepted" : "Shift declined", "suite:shifts", row.reference);
+  return { status: (data as RecordRow).status };
 }
 
 async function leaveBalance(ctx: Context, raw: unknown) {
@@ -920,7 +1076,7 @@ async function tasks(ctx: Context) {
   }
   if (me) {
     const { data } = await dbOf(ctx).from("suite_records").select("id, status, reference, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("employee_id", me.id).eq("status", "assigned").limit(10);
-    for (const row of (data ?? []) as RecordRow[]) out.push({ id: row.id, collection: "shifts", label: "Shift to confirm", title: `${row.data.date} ${row.data.start}`, status: row.status, app: "workplace" });
+    for (const row of ((data ?? []) as RecordRow[]).filter((item) => !isDraft(item.data))) out.push({ id: row.id, collection: "shifts", label: "Shift to accept", title: `${row.data.date} ${row.data.start}`, status: row.status, app: "workplace" });
   }
   return out.slice(0, 40);
 }
@@ -968,7 +1124,7 @@ async function homeOverview(ctx: Context, raw: unknown) {
   const upcoming: { id: string; kind: string; title: string; sub: string; when: string; app: string; collection: string; tone: "info" | "warning" }[] = [];
   if (me) {
     const { data: shifts } = await db.from("suite_records").select("id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "shifts").eq("employee_id", me.id).in("status", ["assigned", "confirmed"]).gte("data->>date", today()).order("data->>date", { ascending: true }).limit(4);
-    for (const row of (shifts ?? []) as { id: string; status: string; data: Record<string, unknown> }[]) upcoming.push({ id: row.id, kind: "Shift", title: `${row.data.kind ?? "Shift"} shift${row.data.role ? ` · ${row.data.role}` : ""}`, sub: row.status === "assigned" ? "Needs your confirmation" : "Confirmed", when: `${row.data.date} ${row.data.start}`, app: "workplace", collection: "shifts", tone: row.status === "assigned" ? "warning" : "info" });
+    for (const row of ((shifts ?? []) as { id: string; status: string; data: Record<string, unknown> }[]).filter((item) => !isDraft(item.data))) upcoming.push({ id: row.id, kind: "Shift", title: `${row.data.kind ?? "Shift"} shift${row.data.role ? ` · ${row.data.role}` : ""}`, sub: row.status === "assigned" ? "Waiting for you to accept" : "Accepted", when: `${row.data.date} ${row.data.start}`, app: "workplace", collection: "shifts", tone: row.status === "assigned" ? "warning" : "info" });
     const { data: training } = await db.from("suite_records").select("id, data").eq("organization_id", ctx.organization.id).eq("collection", "training-records").eq("employee_id", me.id).eq("status", "booked").order("data->>date", { ascending: true }).limit(2);
     for (const row of (training ?? []) as { id: string; data: Record<string, unknown> }[]) upcoming.push({ id: row.id, kind: "Training", title: String(row.data.course ?? "Training"), sub: "Booked", when: String(row.data.date ?? ""), app: "workplace", collection: "training-records", tone: "info" });
   }
@@ -1036,6 +1192,11 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.roster": return roster(ctx, input);
     case "workforce.assign": return assign(ctx, input);
     case "workforce.conflicts": return conflictsFor(ctx, input);
+    case "workforce.candidates": return candidates(ctx, input);
+    case "workforce.publish": return publish(ctx, input);
+    case "workforce.rollForward": return rollForward(ctx, input);
+    case "workforce.undoRoll": return undoRoll(ctx, input);
+    case "workforce.respond": return respond(ctx, input);
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
     case "compliance.matrix": return matrix(ctx);
