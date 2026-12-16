@@ -35,10 +35,15 @@ const isUuid = (value: string | undefined) => !!value && /^[0-9a-f]{8}-[0-9a-f]{
 
 // ------------------------------------------------------------------ clock in and out
 type AttendanceMine = { linked: boolean; active?: boolean; open: Row | null; recent: Row[] };
+type DutyShift = { id: string; reference: string; date: string; start: string; end: string; post: string | null; siteName: string | null; checkCallMinutes: number | null };
+type DutyMine = { shifts: DutyShift[]; current: (DutyShift & { state: string; dueAt: number | null; lateMinutes: number; bookedOnAt: string; checkCalls: number }) | null };
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
 export function ClockCard() {
   const s = useVardren();
-  const { data, error, reload } = useLoad<AttendanceMine>(() => suite("attendance.mine"), "attendance");
+  const { data, error, reload: reloadClock } = useLoad<AttendanceMine>(() => suite("attendance.mine"), "attendance");
+  const { data: duty, reload: reloadDuty } = useLoad<DutyMine>(() => suite("duty.mine"), "duty");
+  const reload = React.useCallback(() => { reloadClock(); reloadDuty(); }, [reloadClock, reloadDuty]);
   const [busy, setBusy] = React.useState(false);
   const [closing, setClosing] = React.useState(false);
   const [breakMinutes, setBreakMinutes] = React.useState("0");
@@ -48,10 +53,10 @@ export function ClockCard() {
   if (!data) return null;
   if (!data.linked) return <p className="soft-card p-3 text-sm text-fg-muted">Clocking in needs an employee record linked to your account. Ask HR to link it.</p>;
   const open = data.open;
-  const clockIn = async () => {
+  const clockIn = async (shiftId?: string) => {
     if (!s.online) { toast({ tone: "critical", title: "No connection", description: "Clocking in needs a connection so the server records the time." }); return; }
     setBusy(true);
-    try { await suite("attendance.clockIn", { siteId: isUuid(s.siteId) ? s.siteId : null, position: await locate() }); toast({ tone: "success", title: "Clocked in" }); s.setDuty("on-duty"); reload(); }
+    try { await suite("attendance.clockIn", { siteId: shiftId ? undefined : isUuid(s.siteId) ? s.siteId : null, shiftId, position: await locate() }); toast({ tone: "success", title: shiftId ? "Booked on" : "Clocked in" }); s.setDuty("on-duty"); reload(); }
     catch (caught) { toast({ tone: "critical", title: "Not clocked in", description: problem(caught) }); } finally { setBusy(false); }
   };
   const clockOut = async () => {
@@ -59,15 +64,34 @@ export function ClockCard() {
     try { await suite("attendance.clockOut", { breakMinutes: Math.max(0, Math.round(Number(breakMinutes) || 0)), position: await locate() }); toast({ tone: "success", title: "Clocked out", description: "Your hours are ready for your manager to approve." }); s.setDuty("off-duty"); setClosing(false); reload(); }
     catch (caught) { toast({ tone: "critical", title: "Not clocked out", description: problem(caught) }); } finally { setBusy(false); }
   };
+  const current = duty?.current ?? null;
+  const checkCall = async () => {
+    setBusy(true);
+    try { await suite("duty.checkCall", {}); toast({ tone: "success", title: "Check call made", description: "Control can see you are safe." }); reload(); }
+    catch (caught) { toast({ tone: "critical", title: "Check call not saved", description: problem(caught) }); } finally { setBusy(false); }
+  };
   return (
-    <div className="grid gap-3 soft-card p-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 soft-card p-4">
+      {!open && duty?.shifts.map((shift) => (
+        <div key={shift.id} className="flex items-center gap-3 rounded-2xl bg-primary-subtle p-3">
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Your shift {shift.start}–{shift.end}</p><p className="text-xs text-fg-secondary">{[shift.siteName, shift.post].filter(Boolean).join(" · ")}{shift.checkCallMinutes ? ` · check calls every ${shift.checkCallMinutes} min` : ""}</p></div>
+          <Button loading={busy} disabled={data.active === false} onClick={() => clockIn(shift.id)}><LogIn /> Book on</Button>
+        </div>
+      ))}
+      {open && current && (
+        <div className={`flex items-center gap-3 rounded-2xl p-3 ${current.state === "check-late" ? "bg-critical-subtle" : "bg-success-subtle"}`}>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{[current.siteName, current.post].filter(Boolean).join(" · ") || "On shift"} · {current.start}–{current.end}</p>
+            <p className="text-xs text-fg-secondary">{current.state === "check-late" ? `Check call overdue by ${current.lateMinutes} min` : current.dueAt ? `Next check call by ${clockTime(current.dueAt)}` : "No check calls on this shift"}</p></div>
+          {current.checkCallMinutes ? <Button loading={busy} onClick={checkCall}><Timer /> Check call</Button> : null}
+        </div>
+      )}
       <div className="flex items-center gap-3">
         <Clock className="size-7 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{open ? "Clocked in" : "Not clocked in"}</p>
-          <p className="text-xs text-fg-muted">{open ? <>Since <Timestamp iso={String(open.data.clockIn)} /> · {hoursBetween(String(open.data.clockIn))}</> : data.active === false ? "Your employee record is not active yet." : "Clock in when you start work."}</p>
+          <p className="text-xs text-fg-muted">{open ? <>Since <Timestamp iso={String(open.data.clockIn)} /> · {hoursBetween(String(open.data.clockIn))}</> : data.active === false ? "Your employee record is not active yet." : duty?.shifts.length ? "Book on above, or clock in for unplanned work." : "Clock in when you start work."}</p>
         </div>
-        {open ? <Button variant="secondary" loading={busy} onClick={() => setClosing(true)}><LogOut /> Clock out</Button> : <Button loading={busy} disabled={data.active === false} onClick={clockIn}><LogIn /> Clock in</Button>}
+        {open ? <Button variant="secondary" loading={busy} onClick={() => setClosing(true)}><LogOut /> Clock out</Button> : <Button variant={duty?.shifts.length ? "secondary" : "primary"} loading={busy} disabled={data.active === false} onClick={() => clockIn()}><LogIn /> {duty?.shifts.length ? "Unplanned" : "Clock in"}</Button>}
       </div>
       <Dialog open={closing} onOpenChange={setClosing}>
         <DialogContent>

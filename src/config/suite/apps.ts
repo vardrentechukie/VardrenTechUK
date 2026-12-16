@@ -25,6 +25,7 @@ export const apps: App[] = [
   { id: "command", name: "Command", group: "security", icon: "Radio", description: "Live board, dispatch, resources, welfare, escalations and major incidents.", needs: ["command", "ops.supervise"], nav: [
     v("overview", "Overview", "dashboard"),
     l("board", "Live board", "Control", "board"),
+    v("bookons", "Book-ons", "today"),
     l("dispatch", "Dispatch", "Control", "dispatch"),
     l("welfare", "Welfare", "Control", "welfare"),
     c("escalations", "Escalations", "escalations"),
@@ -86,6 +87,7 @@ export const apps: App[] = [
     v("reporting", "HR reporting", "reporting"),
   ] },
   { id: "workforce", name: "Workforce", group: "people", icon: "CalendarClock", description: "Rostering, open shifts, availability, time and attendance, timesheets and coverage.", needs: ["workforce.read"], nav: [
+    v("today", "Today", "today"),
     v("roster", "Schedule", "roster"),
     v("open", "Open shifts", "open-shifts"),
     v("coverage", "Sites and cover", "cover"),

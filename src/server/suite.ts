@@ -913,7 +913,7 @@ async function rollForward(ctx: Context, raw: unknown) {
       const previous = input.keepOfficers ? [...(before.get(slot(rule.site_id, addDays(date, -7), start, end, d.description)) ?? [])] : [];
       for (let n = 0; n < need; n += 1) {
         if (created >= 2000) break;
-        const data: Record<string, unknown> = { date, start, end, kind: kindFor(start, end), post: d.description ?? null, qualifications: Array.isArray(d.qualifications) ? d.qualifications : [], published: false, rollId };
+        const data: Record<string, unknown> = { date, start, end, kind: kindFor(start, end), post: d.description ?? null, qualifications: Array.isArray(d.qualifications) ? d.qualifications : [], checkCallMinutes: d.checkCallMinutes ? Number(d.checkCallMinutes) : null, published: false, rollId };
         let employeeId: string | null = null;
         while (!employeeId && previous.length) {
           const candidate = previous.shift()!;

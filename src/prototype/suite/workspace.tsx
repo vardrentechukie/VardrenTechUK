@@ -19,6 +19,7 @@ import { DirectoryProvider } from "./directory";
 import { CollectionView, Page } from "./collection-view";
 import { ComplianceMatrix, Employees, LabourCosts, MyProfile, PayrollReview, Pipeline, Sites, Tiles, Timesheets, type Go } from "./views";
 import { OpenShifts, Schedule, SitesAndCover } from "./schedule";
+import { TodayBoard } from "./today";
 import { MyCalendar } from "./calendar";
 import { useAppHeader } from "@/lib/use-app-header";
 import { HomeView, navIdFor } from "./home";
@@ -307,6 +308,7 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view:
     case "employees": return <Employees />;
     case "roster": return <Schedule go={inApp} />;
     case "open-shifts": return <OpenShifts />;
+    case "today": return <TodayBoard />;
     case "cover": return <SitesAndCover go={inApp} />;
     case "my-calendar": return <MyCalendar />;
     case "compliance-matrix": return <ComplianceMatrix />;
