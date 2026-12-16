@@ -7,7 +7,6 @@ import {
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, Legend } from "recharts";
 import { cn } from "@/lib/utils";
 import {toCsv} from "@/lib/csv";
-import { ResponseReport } from "../communications/response-report";
 import { portalNav, type PortalSection } from "@/components/shell/top-nav";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -186,7 +185,6 @@ function Incidents() {
     s.log("Incident register exported", `${rows.length} incidents`);
     toast({ tone: "success", title: "Export ready", description: `${rows.length} incident${rows.length === 1 ? "" : "s"} saved as CSV. The export is recorded in the audit log.` });
   };
-  const channel = sel ? D.channels.find((c) => c.incident === sel.ref) : undefined;
   const [wide, setWide] = React.useState(false);
   React.useEffect(() => { const query = window.matchMedia("(min-width: 1280px)"); const update = () => setWide(query.matches); update(); query.addEventListener("change", update); return () => query.removeEventListener("change", update); }, []);
   const detail = sel ? (
@@ -196,7 +194,7 @@ function Incidents() {
             <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-sm"><dt className="text-fg-muted">Site</dt><dd>{siteName(sel.siteId)?.name} · {sel.zone}</dd><dt className="text-fg-muted">Reported by</dt><dd>{sel.reportedBy}</dd><dt className="text-fg-muted">Assigned</dt><dd>{sel.assigned.join(", ") || "Nobody yet"}</dd>{sel.police && <><dt className="text-fg-muted">Police ref</dt><dd className="font-mono text-[13px]">{sel.police}</dd></>}</dl>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" onClick={() => { s.setSurface("mobile"); s.nav.reset("home"); s.nav.push("incident", { id: sel.id }); }}><ArrowUpRight /> Open full record</Button>
-              {(channel || dataSource === "api") && <Button size="sm" variant="secondary" onClick={() => { if (dataSource === "api") requestIncidentChat(sel.ref); setSel(null); s.setPortalSection("Communications"); }}>Open incident channel</Button>}
+              {dataSource === "api" && <Button size="sm" variant="secondary" onClick={() => { if (dataSource === "api") requestIncidentChat(sel.ref); setSel(null); s.setPortalSection("Communications"); }}>Open incident channel</Button>}
             </div>
             {sel.linked.length > 0 && <div><p className="mb-2 text-sm font-semibold">Linked records</p>
               <ul className="divide-y divide-border rounded-lg border border-border text-sm">{sel.linked.map((l) => {
@@ -297,18 +295,8 @@ function Intelligence() {
 
 /* ---------- Connect ---------- */
 function Connect() {
-  const s = useVardren();
-  const [tab, setTab] = React.useState<"chat" | "response">("chat");
   const [incident] = React.useState(takeIncidentChat);
-  if (dataSource === "api" || !(s.can("ops.supervise") || s.can("command"))) return <Messaging className="h-full" initialIncident={incident} />;
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div role="tablist" className="flex gap-1 border-b border-border bg-surface px-3 pt-2">
-        {([["chat", "Chat"], ["response", "Response times"]] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? "border-primary text-primary" : "border-transparent text-fg-muted hover:text-fg"}`}>{label}</button>)}
-      </div>
-      <div className={tab === "chat" ? "min-h-0 flex-1" : "min-h-0 flex-1 overflow-y-auto"}>{tab === "chat" ? <Messaging className="h-full" /> : <ResponseReport />}</div>
-    </div>
-  );
+  return <Messaging className="h-full" initialIncident={incident} />;
 }
 
 export type { PortalSection };

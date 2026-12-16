@@ -2,14 +2,12 @@ import "server-only";
 import { appOrigin, sendTemplate } from "./email";
 import { emailBrandFor } from "./brand";
 import { isCompanyAddress } from "@/domain/tenant-address";
-import {notifyOrganization,pushUrgentMessage} from "./notifications";
+import {notifyOrganization} from "./notifications";
 import { chatAction } from "./chat";
 import { brandAction } from "./brand";
-import {escalationKind} from "@/domain/escalation";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { accessAction } from "./secure-access";
 import { isDeepStrictEqual } from "node:util";
-import { roles, type RoleId } from "@/config/roles";
 import { z } from "zod";
 import type { Incident } from "@/services/mock/data/ops";
 import type { Json } from "@/lib/supabase/database.types";
@@ -18,10 +16,6 @@ import { context, organizations, canReadRecord, assertWrite, requireCapability, 
 import { requireLocalUser, provisionIdentity, HttpError } from "./auth-session";
 import { database } from "./database";
 import { evidenceList } from "./evidence";
-import { channelReadState } from "@/domain/channel-access";
-import { directChannelReference } from "./direct-channel";
-import { messageUpdateAllowed } from "./message-integrity";
-import { eventProblem, isEventKind } from "@/domain/message-thread";
 import { documentFileUnchanged } from "./document-integrity";
 import { documentSchema } from "@/domain/document";
 import { handoverEligibility } from "@/domain/handover";
@@ -39,16 +33,11 @@ const incidentInput = z.object({
   summary: z.string().max(100000), zone: z.string().max(500), reportedAt: z.iso.datetime(),
 }).passthrough();
 
+/** The old messaging system (channels, messages and client links in operational_records), retired for the chat tables. */
+const retiredRecordTypes=new Set(["channels","messages","clientLinks"]);
+
 function check(error: { message: string } | null) {
   if (error) throw new HttpError(409, "The record could not be saved. Check the values and retry.");
-}
-
-async function requireMessageChannel(ctx:Context,payload:Record<string,unknown>){
-  const channelRef=z.string().min(1).max(160).parse(payload.channel);
-  const {data,error}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","channels").eq("reference",channelRef).maybeSingle();
-  check(error);
-  if(!data||!canReadRecord(ctx,"channels",data.payload as Record<string,unknown>,data.created_by))throw new HttpError(403,"This channel is restricted.");
-  return data.payload as Record<string,unknown>;
 }
 
 async function conflict(ctx: Context, collection: string, reference: string): Promise<never> {
@@ -60,7 +49,6 @@ async function conflict(ctx: Context, collection: string, reference: string): Pr
   } else {
     const {data}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type",collection).eq("reference",reference).maybeSingle();
     if (data && !canReadRecord(ctx,collection,data.payload as Record<string,unknown>,data.created_by)) throw new HttpError(403,"This record is restricted.");
-    if(data&&collection==="messages")await requireMessageChannel(ctx,data.payload as Record<string,unknown>);
     remote=data?.payload??null;
   }
   throw new HttpError(409,"This record changed on the server.",{code:"SYNC_CONFLICT",collection,reference,remote});
@@ -81,7 +69,7 @@ export async function bootstrap(headers: Headers, organizationId?: string) {
 
 async function syncCollection(ctx: Context, raw: unknown) {
   const { collection, previous, next } = collectionInput.parse(raw);
-  if(collection==="channels")throw new HttpError(403,"Channels are managed through administration.");
+  if(retiredRecordTypes.has(collection))throw new HttpError(410,"The old messaging system has been retired. Use Messaging.");
   if(collection==="occurrences")throw new HttpError(403,"Occurrence entries must be recorded through the daily occurrence book. Existing unsent entries need manual review.");
   const base = new Map(previous.map((item) => [collectionKey(item), item]));
   const latest = new Map(next.map((item) => [collectionKey(item), item]));
@@ -145,38 +133,6 @@ async function syncCollection(ctx: Context, raw: unknown) {
       }
     }
     if (payload.siteId && !ctx.sites.some((site) => site.id === payload.siteId)) throw new HttpError(403, "This site is not in your organization.");
-    if(collection==="messages"){
-      const channel=await requireMessageChannel(ctx,payload);
-      if(original){
-        await requireMessageChannel(ctx,original.payload as Record<string,unknown>);
-        if(!isDeepStrictEqual(original.payload,base.get(reference))&&!isDeepStrictEqual(original.payload,payload))await conflict(ctx,collection,reference);
-      }
-      if(channel.kind==="announcement"&&!can(ctx,"ops.supervise")&&!can(ctx,"command"))throw new HttpError(403,"Only control or supervisors can post announcements.");
-      const message=z.object({id:z.string().min(1).max(160),channel:z.string().min(1).max(160),from:z.string().min(1).max(200),at:z.iso.datetime(),text:z.string().trim().min(1).max(10000),ack:z.object({required:z.boolean(),by:z.array(z.string().min(1).max(200)).max(500),at:z.record(z.string().max(200),z.string().max(40)).optional()}).optional(),priority:z.enum(["normal","urgent","critical"]).optional(),kind:z.enum(["message","broadcast","checkin","alert","status","reaction","edit","withdraw","pin","share","client"]).optional(),replyTo:z.string().min(1).max(160).optional(),mentions:z.array(z.string().min(1).max(200)).max(50).optional(),targetId:z.string().min(1).max(160).optional(),emoji:z.string().min(1).max(16).optional(),op:z.enum(["add","remove"]).optional()}).passthrough().parse(payload);
-      if(!original){
-        (payload as Record<string,unknown>).fromId=ctx.user.id;
-        if((message.kind==="broadcast"||message.kind==="checkin")&&!can(ctx,"ops.supervise")&&!can(ctx,"command"))throw new HttpError(403,"Only supervisors or control can send broadcasts and check-in requests.");
-        if((message.priority==="critical"||message.kind==="broadcast"||message.kind==="checkin"||message.kind==="alert")&&message.ack?.required!==true)throw new HttpError(400,"Critical messages, broadcasts, check-ins and alerts must require acknowledgement.");
-      }
-      if(!original){
-        const lookup=async(id:string)=>{const {data,error}=await ctx.db.from("operational_records").select("payload").eq("organization_id",ctx.organization.id).eq("record_type","messages").eq("reference",id).maybeSingle();check(error);return data?(data.payload as Record<string,unknown>):null;};
-        if(isEventKind(message.kind)){
-          if(!message.targetId)throw new HttpError(400,"This action needs a message to act on.");
-          if(payload.file!==undefined||(message.priority!==undefined&&message.priority!=="normal")||message.replyTo||message.mentions?.length)throw new HttpError(400,"Invalid message action.");
-          const canPin=can(ctx,"ops.supervise")||can(ctx,"command")||channel.kind==="direct"||channel.kind==="group";
-          const problem=eventProblem({kind:message.kind,from:message.from,channel:message.channel,emoji:message.emoji,op:message.op,text:message.text,ack:message.ack},await lookup(message.targetId),canPin,can(ctx,"ops.supervise")||can(ctx,"command"));
-          if(problem)throw new HttpError(403,problem);
-        }else{
-          if(message.kind==="client")throw new HttpError(403,"Client requests can only arrive through a client link.");
-          if(message.targetId||message.emoji||message.op)throw new HttpError(400,"Invalid message fields.");
-          if(message.replyTo){const quoted=await lookup(message.replyTo);if(!quoted||quoted.channel!==message.channel||isEventKind(quoted.kind))throw new HttpError(400,"The message you replied to is not in this conversation.");}
-        }
-      }
-      if(message.id!==reference)throw new HttpError(400,"Message reference cannot be changed.");
-      if(!original&&payload.file!==undefined)throw new HttpError(403,"Files must be sent through the attachment workflow.");
-      if(!original&&(message.from!==ctx.officer.name||message.ack?.by.length))throw new HttpError(400,"Messages must identify their sender and start with no acknowledgements.");
-      if(original&&!messageUpdateAllowed(original.payload as Record<string,unknown>,payload,ctx.user.id))throw new HttpError(403,"Sent messages cannot be edited or acknowledged on another person’s behalf.");
-    }
     if(collection==="records"&&payload.kind==="exclusion"&&payload.status==="active")requireApproval(ctx,"exclusion");
     if(collection==="clinicalReports"){
       const report=z.object({state:z.string().min(1)}).passthrough().parse(payload.report);
@@ -202,7 +158,6 @@ async function syncCollection(ctx: Context, raw: unknown) {
     }
     if(collection==="submissions"&&payload.state!=="draft"&&(!original||(original.payload as Record<string,unknown>).state==="draft"))await notifyOrganization(ctx,"form.submitted",reference);
     if(!original&&collection==="registers"&&payload.kind==="emergency")await notifyOrganization(ctx,"emergency",reference);
-    if(!original&&collection==="messages"){const urgent=escalationKind(payload as Parameters<typeof escalationKind>[0]);if(urgent)await pushUrgentMessage(ctx,urgent);}
     if(!original&&collection==="intel"&&payload.status==="pending")await notifyOrganization(ctx,"intel.pending",reference);
     if(collection==="clinicalReports"&&(payload.report as {state?:string})?.state==="awaiting-review"&&(!original||((original.payload as Record<string,unknown>).report as {state?:string})?.state!=="awaiting-review"))await notifyOrganization(ctx,"clinical.review",reference);
     await audit(ctx, original ? "Record updated" : "Record created", collection, reference);
@@ -217,7 +172,6 @@ async function syncCollection(ctx: Context, raw: unknown) {
     const payload = original.payload as Record<string, unknown>;
     assertWrite(ctx, collection, payload, original.created_by);
     if(ctx.settings.legalHolds.some((hold)=>hold.reference===reference||hold.reference===payload.ref||hold.reference===payload.incidentRef))throw new HttpError(403,"A legal hold prevents deleting this record.");
-    if (collection === "messages")throw new HttpError(403,"Sent messages cannot be deleted.");
     if (collection === "clinicalReports" || (collection === "notebook" && payload.state === "finalised") || (collection === "submissions" && payload.state !== "draft")) throw new HttpError(403, "Locked records cannot be deleted.");
     const { data: deleted, error: deleteError } = await ctx.db.from("operational_records").delete().eq("id", original.id).eq("organization_id", ctx.organization.id).eq("payload", JSON.stringify(base.get(reference))).select("id").maybeSingle();
     check(deleteError);
@@ -342,134 +296,18 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       if(error)throw new HttpError(409,"Links could not be loaded.");
       return data??[];
     }
-    case "communications.markRead": {
-      const body=z.object({channelId:z.string().min(1).max(160),through:z.iso.datetime({offset:true})}).parse(input);
-      await requireMessageChannel(ctx,{channel:body.channelId});
-      const {data,error}=await ctx.db.rpc("mark_communication_read",{p_organization_id:ctx.organization.id,p_user_id:ctx.user.id,p_channel_reference:body.channelId,p_through:body.through,p_allow_restricted:can(ctx,"ops.supervise")||can(ctx,"command")});check(error);return data;
-    }
-    case "communications.fileUrl": {
-      const request=z.union([z.string().min(1).max(160),z.object({reference:z.string().min(1).max(160),purpose:z.enum(["download","preview","thumbnail"]).default("download")})]).parse(input);
-      const reference=typeof request==="string"?request:request.reference,purpose=typeof request==="string"?"download":request.purpose;
-      const {data:row,error}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","messages").eq("reference",reference).maybeSingle();check(error);
-      if(!row||!canReadRecord(ctx,"messages",row.payload as Record<string,unknown>,row.created_by))throw new HttpError(404,"Message not found.");
-      const payload=row.payload as Record<string,unknown>;await requireMessageChannel(ctx,payload);
-      const file=z.object({path:z.string().max(500),name:z.string().min(1).max(160)}).safeParse(payload.file);
-      if(!file.success||!file.data.path.startsWith(ctx.organization.id+"/messages/"))throw new HttpError(404,"Attachment not found.");
-      // Previews are served inline so images and PDFs render in the chat; downloads keep their file name.
-      const {data,error:signError}=await ctx.db.storage.from("vardren-evidence").createSignedUrl(file.data.path,purpose==="download"?60:300,purpose==="download"?{download:file.data.name}:undefined);
-      if(signError||!data)throw new HttpError(500,"Could not prepare the attachment.");
-      if(purpose!=="thumbnail")await audit(ctx,purpose==="preview"?"Message attachment previewed":"Message attachment downloaded","message",reference);
-      return {url:data.signedUrl};
-    }
-    case "clientLinks.issue": {
-      requireCapability(ctx,"ops.core");
-      if(!can(ctx,"ops.supervise")&&!can(ctx,"command"))throw new HttpError(403,"Only supervisors and control can create client links.");
-      const body=z.object({channelId:z.string().min(1).max(160),label:z.string().trim().min(2).max(120),days:z.number().int().min(1).max(90)}).parse(input);
-      const channel=await requireMessageChannel(ctx,{channel:body.channelId});
-      if(channel.kind==="direct"||(channel.kind==="group"&&Array.isArray(channel.participantIds)))throw new HttpError(403,"Client links cannot be created for private conversations.");
-      const token=randomBytes(32).toString("hex"),id="CL-"+randomBytes(6).toString("hex"),expires=new Date(Date.now()+body.days*864e5).toISOString();
-      const payload={id,channel:body.channelId,channelName:String(channel.name??""),label:body.label,tokenHash:createHash("sha256").update(token).digest("hex"),expires,createdBy:ctx.officer.name,createdAt:new Date().toISOString()};
-      const {error}=await ctx.db.from("operational_records").insert({organization_id:ctx.organization.id,record_type:"clientLinks",reference:id,payload:payload as NonNullable<Json>,created_by:ctx.user.id});check(error);
-      await audit(ctx,"Client link created","clientLink",id,body.label);
-      return {token,id,expires};
-    }
-    case "clientLinks.list": {
-      requireCapability(ctx,"ops.core");
-      if(!can(ctx,"ops.supervise")&&!can(ctx,"command"))throw new HttpError(403,"Only supervisors and control can manage client links.");
-      const body=z.object({channelId:z.string().min(1).max(160)}).parse(input);
-      await requireMessageChannel(ctx,{channel:body.channelId});
-      const {data,error}=await ctx.db.from("operational_records").select("payload").eq("organization_id",ctx.organization.id).eq("record_type","clientLinks").eq("payload->>channel",body.channelId).order("created_at",{ascending:false}).limit(50);check(error);
-      return (data??[]).map((row)=>{const p=row.payload as Record<string,unknown>;return {id:p.id,label:p.label,expires:p.expires,revoked:Boolean(p.revoked),createdBy:p.createdBy,createdAt:p.createdAt};});
-    }
-    case "clientLinks.revoke": {
-      requireCapability(ctx,"ops.core");
-      if(!can(ctx,"ops.supervise")&&!can(ctx,"command"))throw new HttpError(403,"Only supervisors and control can manage client links.");
-      const id=z.string().regex(/^CL-[a-f0-9]{12}$/).parse(input);
-      const {data:row,error}=await ctx.db.from("operational_records").select("id,payload").eq("organization_id",ctx.organization.id).eq("record_type","clientLinks").eq("reference",id).maybeSingle();check(error);
-      if(!row)throw new HttpError(404,"Client link not found.");
-      await requireMessageChannel(ctx,{channel:String((row.payload as Record<string,unknown>).channel)});
-      const {error:updateError}=await ctx.db.from("operational_records").update({payload:{...(row.payload as Record<string,unknown>),revoked:true,revokedBy:ctx.officer.name} as NonNullable<Json>}).eq("id",row.id).eq("organization_id",ctx.organization.id);check(updateError);
-      await audit(ctx,"Client link revoked","clientLink",id);return null;
-    }
-    case "communications.people": {
-      requireCapability(ctx,"ops.core");
-      if(ctx.settings.disabledApps.includes("comms"))throw new HttpError(403,"Communications are disabled.");
-      const {data:members,error}=await ctx.db.from("organization_members").select("user_id,role,role_id,site_ids").eq("organization_id",ctx.organization.id).eq("disabled",false).limit(1000);check(error);
-      const ids=(members??[]).map((member)=>member.user_id).filter((id)=>id!==ctx.user.id);
-      const visible=new Set(ctx.sites.map((site)=>site.id));
-      const info=new Map((members??[]).map((member)=>{const roleId=(member.role_id??({admin:"org-admin",supervisor:"supervisor",controller:"control-operator",officer:"security-officer"} as Record<string,string>)[member.role]) as RoleId;return [member.user_id,{role:roles.find((item)=>item.id===roleId)?.name??"Team member",siteIds:(member.site_ids??[]).filter((id:string)=>visible.has(id))}];}));
-      if(!ids.length)return [];
-      const {data:profiles,error:profileError}=await ctx.db.from("profiles").select("id,full_name").in("id",ids).order("full_name");check(profileError);
-      return (profiles??[]).map((profile)=>({id:profile.id,name:profile.full_name||"Vardren user",role:info.get(profile.id)?.role,siteIds:info.get(profile.id)?.siteIds??[]}));
-    }
-    case "communications.startGroup": {
-      requireCapability(ctx,"ops.core");if(ctx.settings.disabledApps.includes("comms"))throw new HttpError(403,"Communications are disabled.");
-      const body=z.object({requestId:z.uuid(),name:z.string().trim().min(2).max(120),participants:z.array(z.uuid()).min(1).max(29)}).parse(input);
-      const participants=[ctx.user.id,...body.participants].sort();
-      if(new Set(participants).size!==participants.length)throw new HttpError(400,"Choose different colleagues and do not select your own account.");
-      const {data:members,error}=await ctx.db.from("organization_members").select("user_id").eq("organization_id",ctx.organization.id).eq("disabled",false).in("user_id",participants);check(error);
-      if(members?.length!==participants.length)throw new HttpError(400,"Every participant must be an active member of this organisation.");
-      const id=`grp-${body.requestId}`,payload={id,name:body.name,kind:"group",participantIds:participants,restricted:false,unread:0};
-      const {data:inserted,error:insertError}=await ctx.db.from("operational_records").insert({organization_id:ctx.organization.id,record_type:"channels",reference:id,payload,created_by:ctx.user.id}).select("payload").maybeSingle();
-      if(insertError&&insertError.code!=="23505")check(insertError);
-      if(inserted){await audit(ctx,"Private group created","channel",id);return inserted.payload;}
-      const {data:existing,error:lookupError}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","channels").eq("reference",id).maybeSingle();check(lookupError);
-      if(!existing||existing.created_by!==ctx.user.id||!canReadRecord(ctx,"channels",existing.payload as Record<string,unknown>,existing.created_by))throw new HttpError(409,"The group could not be opened.");
-      const saved=existing.payload as Record<string,unknown>;
-      if(saved.kind!=="group"||saved.name!==body.name||!isDeepStrictEqual(saved.participantIds,participants))throw new HttpError(409,"This group request conflicts with an existing channel.");
-      return saved;
-    }
-    case "communications.startDirect": {
-      requireCapability(ctx,"ops.core");
-      if(ctx.settings.disabledApps.includes("comms"))throw new HttpError(403,"Communications are disabled.");
-      const peerId=z.uuid().parse(input);if(peerId===ctx.user.id)throw new HttpError(400,"Choose another person.");
-      const [{data:member,error:memberError},{data:profile,error:profileError}]=await Promise.all([
-        ctx.db.from("organization_members").select("user_id").eq("organization_id",ctx.organization.id).eq("user_id",peerId).eq("disabled",false).maybeSingle(),
-        ctx.db.from("profiles").select("full_name").eq("id",peerId).maybeSingle(),
-      ]);check(memberError);check(profileError);
-      if(!member||!profile)throw new HttpError(404,"That person is not available in this organisation.");
-      const id=directChannelReference(ctx.organization.id,ctx.user.id,peerId);
-      const payload={id,name:`${ctx.officer.name} · ${profile.full_name||"Vardren user"}`,kind:"direct",participantIds:[ctx.user.id,peerId].sort(),restricted:false,unread:0};
-      const {data:inserted,error:insertError}=await ctx.db.from("operational_records").insert({organization_id:ctx.organization.id,record_type:"channels",reference:id,payload,created_by:ctx.user.id}).select("payload").maybeSingle();
-      if(insertError&&insertError.code!=="23505")check(insertError);
-      if(inserted){await audit(ctx,"Direct channel created","channel",id);return inserted.payload;}
-      const {data:existing,error:lookupError}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","channels").eq("reference",id).maybeSingle();check(lookupError);
-      if(!existing||!canReadRecord(ctx,"channels",existing.payload as Record<string,unknown>,existing.created_by))throw new HttpError(409,"The direct channel could not be opened.");
-      const saved=existing.payload as Record<string,unknown>;
-      if(saved.kind!=="direct"||!isDeepStrictEqual(saved.participantIds,payload.participantIds))throw new HttpError(409,"The direct channel could not be opened.");
-      return saved;
-    }
-    case "communications.snapshot": {
-      const {data:rows,error}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","channels").order("created_at").limit(1000);check(error);
-      const channels=(rows??[]).filter((row)=>canReadRecord(ctx,"channels",row.payload as Record<string,unknown>,row.created_by)).map((row)=>row.payload);
-      const ids=channels.flatMap((value)=>{const id=(value as Record<string,unknown>).id;return typeof id==="string"?[id]:[];});
-      if(!ids.length||ctx.settings.disabledApps.includes("comms"))return {channels,messages:[]};
-      const chunks:Array<string[]>=[];for(let index=0;index<ids.length;index+=100)chunks.push(ids.slice(index,index+100));
-      const [batches,readResult]=await Promise.all([
-        Promise.all(chunks.map((chunk)=>ctx.db.from("operational_records").select("payload,created_by,created_at").eq("organization_id",ctx.organization.id).eq("record_type","messages").in("payload->>channel",chunk).order("created_at",{ascending:false}).limit(1000))),
-        ctx.db.from("communication_reads").select("channel_reference,read_through").eq("organization_id",ctx.organization.id).eq("user_id",ctx.user.id),
-      ]);
-      for(const batch of batches)check(batch.error);check(readResult.error);
-      const records=batches.flatMap((batch)=>batch.data??[]).filter((row)=>canReadRecord(ctx,"messages",row.payload as Record<string,unknown>,row.created_by)).sort((a,b)=>a.created_at<b.created_at?-1:a.created_at>b.created_at?1:0).slice(-1000);
-      const readPositions=new Map((readResult.data??[]).map((row)=>[row.channel_reference,row.read_through]));
-      const byChannel=new Map<string,{createdAt:string;authorId:string}[]>();
-      for(const row of records){if(isEventKind((row.payload as Record<string,unknown>).kind))continue;const id=String((row.payload as Record<string,unknown>).channel);const group=byChannel.get(id)??[];group.push({createdAt:row.created_at,authorId:row.created_by});byChannel.set(id,group);}
-      const channelsWithUnread=channels.map((value)=>{const channel=value as Record<string,unknown>,id=String(channel.id);return {...channel,...channelReadState(byChannel.get(id)??[],ctx.user.id,readPositions.get(id))};});
-      return {channels:channelsWithUnread,messages:records.map((row)=>row.payload)};
-    }
     case "operational.loadAll": {
       const collections: Record<string, unknown[]> = {};
       for (let offset = 0; ; offset += 500) {
         const { data, error } = await ctx.db.from("operational_records").select("record_type,payload,created_by").eq("organization_id", ctx.organization.id).order("created_at",{ascending:false}).order("id").range(offset, offset + 499);
         check(error);
         for (const record of data ?? []) {
+          if (retiredRecordTypes.has(record.record_type)) continue;
           if (!canReadRecord(ctx, record.record_type, record.payload as Record<string, unknown>, record.created_by)) continue;
           (collections[record.record_type] ??= []).push(record.payload);
         }
         if (!data || data.length < 500) break;
       }
-      const allowedChannels=new Set((collections.channels??[]).map((channel)=>String((channel as Record<string,unknown>).id)));
-      collections.messages=(collections.messages??[]).filter((message)=>allowedChannels.has(String((message as Record<string,unknown>).channel)));
       return collections;
     }
     case "operational.syncCollection": await syncCollection(ctx, input); return null;

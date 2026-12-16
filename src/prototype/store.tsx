@@ -71,14 +71,6 @@ function useStoreState() {
   const [termOverrides, setTermOverrides] = React.useState<Partial<Record<TermKey, string>>>({});
   const [favourites, setFavourites] = React.useState<string[] | null>(null);
   const [stack, setStack] = React.useState<Screen[]>([{ name: "home" }]);
-  const channelEpoch=React.useRef(0),readRequests=React.useRef(new Set<string>());
-  const [,refreshChannels]=React.useReducer((value:number)=>value+1,0);
-  const addChannel=React.useCallback((channel:typeof D.channels[number])=>{channelEpoch.current++;const index=D.channels.findIndex((item)=>item.id===channel.id);if(index>=0)D.channels[index]=channel;else D.channels.push(channel);refreshChannels();},[]);
-  const markChannelRead=React.useCallback(async(channel:typeof D.channels[number])=>{
-    if(!backendIdentity||!channel.readThrough||!channel.unread)return;
-    const cursor=channel.readThrough,key=channel.id+":"+cursor;if(readRequests.current.has(key))return;readRequests.current.add(key);
-    try{await services.communications.markRead(channel.id,cursor,backendIdentity);if(activeIdentity.current!==backendIdentity)return;const current=D.channels.find((item)=>item.id===channel.id);if(current?.readThrough===cursor)addChannel({...current,unread:0});}catch{/* A later refresh retries the read marker. */}finally{readRequests.current.delete(key);}
-  },[backendIdentity,addChannel]);
   const applyPreferences=React.useCallback((value:WorkspacePreferences)=>{
     setPreferences(value);setEnvIdRaw(value.environment as EnvironmentId);
     setDisabledApps(new Set([...value.disabledApps,...Object.entries(value.forms).filter(([,form])=>!form.enabled).map(([id])=>id)]));
@@ -306,7 +298,7 @@ function useStoreState() {
     pendingWrites, resolveConflict: resolveOperationalConflict,
     surface, setSurface, backendUser, setBackendUser, portalSection, setPortalSection, roleId, setRoleId, role, envId, setEnvId, env, terms, siteId, setSiteId, site, online, setOnline, duty, setDuty, locked, setLocked,
     disabledApps, setDisabledApps, termOverrides, setTermOverrides, favs, setFavourites, apps, hiddenCount, can, justified, setJustified, jurisdictionBySite, setJurisdictionBySite, jurisdictionFor, jurisdiction,
-    stack, screen: stack[stack.length - 1], nav, openApp, addChannel, markChannelRead,
+    stack, screen: stack[stack.length - 1], nav, openApp,
     incidents, setIncidents, replaceIncidents, registers, setRegisters, intel, setIntel, notebook, setNotebook, tasks, setTasks, briefings, setBriefings, patrols, setPatrols, occurrences, setOccurrences, beginOccurrenceRefresh, finishOccurrenceRefresh,
     clinicalReports, setClinicalReports, messages, setMessages, beginMessageRefresh, finishMessageRefresh, medical, setMedical, staff, setStaff, notifications, setNotifications, audit, setAudit, log, submissions, setSubmissions,
     sync: dataSource === "api" ? pendingWrites.map((item) => ({ id: item.collection, ref: item.conflicts[0]?.reference ?? item.collection, label: item.collection, state: item.state === "saving" ? "syncing" as const : item.state === "conflict" ? "conflict" as const : item.state === "failed" ? "failed" as const : "queued" as const })) : sync, setSync, commit, flushSync, lastSync, unfinished, notify, evidence, setEvidence, evidenceLinks, setEvidenceLinks, custody,

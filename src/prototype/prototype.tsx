@@ -9,7 +9,6 @@ import { roles } from "@/config/roles";
 import { environments } from "@/config/environments";
 import { jurisdictions, type JurisdictionId } from "@/config/jurisdictions";
 import { VardrenStore, useVardren, type Surface } from "./store";
-import { ChatAlerts } from "./communications/chat-alerts";
 import { MobileApp } from "./mobile/shell";
 import { AuthFlow } from "./auth";
 import { Onboarding } from "./onboarding/onboarding";
@@ -75,7 +74,6 @@ function Frame() {
         {dataSource === "api" && s.surface !== "auth" && !s.recordsReady
           ? (s.loadError ? <ErrorState title="Records could not load" body={s.loadError} onRetry={s.retryRecords} /> : <Splash message="Loading your workspace" />)
           : <>
-        {s.surface !== "auth" && s.surface !== "onboarding" && <ChatAlerts />}
         {s.surface === "hub" && <Splash />}
         {s.surface === "auth" && <AuthFlow />}
         {s.surface === "onboarding" && <Onboarding api={onboardingApi} onDone={() => { s.setSurface("hub"); window.location.reload(); }} onLater={() => s.setSurface("hub")} />}

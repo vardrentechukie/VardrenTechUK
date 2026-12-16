@@ -68,7 +68,7 @@ test("stored files are always under the owning organisation's folder and checked
       assert.match(before, /organization\.id\s*\+\s*"\//, `${file}: a storage read without an organisation path check`);
     }
   }
-  for (const file of ["src/app/api/documents/upload/route.ts", "src/app/api/communications/attachment/route.ts", "src/app/api/chat/attachment/route.ts", "src/app/api/brand/asset/route.ts"]) {
+  for (const file of ["src/app/api/documents/upload/route.ts", "src/app/api/chat/attachment/route.ts", "src/app/api/brand/asset/route.ts"]) {
     assert.match(readFileSync(join(root, file), "utf8"), /organization\.id\s*(\+|\})|organization\.id\}/, file);
   }
   assert.match(readFileSync(join(root, "src/server/staged-upload.ts"), "utf8"), /stagingPrefix\(ctx\)/);

@@ -16,16 +16,10 @@ test("old messages without an id fall back to the display name", () => {
 });
 
 import { isMentioned } from "../src/domain/sender.ts";
-import { escalationState } from "../src/domain/escalation.ts";
 
 test("mentions match by account id when present", () => {
   const me = { id: "u1", name: "Kyle Robb" };
   assert.equal(isMentioned({ mentions: ["Kyle Robb"], mentionIds: ["u2"] }, me), false);
   assert.equal(isMentioned({ mentions: ["Kyle Robb"], mentionIds: ["u1"] }, me), true);
   assert.equal(isMentioned({ mentions: ["Kyle Robb"] }, me), true);
-});
-test("a check-in is answered only when every expected account has confirmed", () => {
-  const message = { id: "m", from: "Kyle Robb", fromId: "u1", at: "2026-12-12T10:00:00Z", kind: "checkin", ack: { required: true, by: ["u2"] } };
-  const state = escalationState(message, Date.parse("2026-12-12T10:10:00Z"), ["u1", "u2", "u3"]);
-  assert.deepEqual(state?.missing, ["u3"]);
 });
