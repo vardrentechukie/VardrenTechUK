@@ -1,6 +1,6 @@
 # ADR 0003. Database-level tenant isolation with RLS and a non-bypass role
 
-Status: Proposed, 15 December 2026. Needs Kyle's agreement.
+Status: Accepted, 16 December 2026 (Kyle chose database-level company isolation). First table group implemented; see Implementation.
 
 ## Context
 All request traffic uses the Supabase service-role key, which bypasses RLS. Tenant isolation therefore rests entirely on application filters (risk S-01). Better Auth replaced Supabase Auth, so `auth.uid()`-based policies cannot be used.
@@ -25,3 +25,13 @@ All request traffic uses the Supabase service-role key, which bypasses RLS. Tena
 - Requires the Supabase session pooler (transaction-scoped `set local` works on session or transaction mode only inside an explicit transaction; all tenant work runs in one).
 - Every query is slightly more expensive (policy check); acceptable at current scale.
 - Integration tests must run as `vardren_app` to prove the wall holds.
+
+## Implementation (16 December 2026)
+The first table group is built. It follows the decision above, adapted to the current single app (no `@vardren/db` package yet):
+- **Migration** `supabase/migrations/20261216020000_tenant_isolation_suite.sql` (down: `supabase/migrations-down/…suite.down.sql`) creates `vardren_app`, `public.current_organization_id()`, the grants, and a `vardren_app_company` policy on `suite_records`, `suite_record_history`, `suite_counters`, `employees` and `employee_private`. It changes no data and no behaviour by itself.
+- **Live database**: `sql/tenant-isolation-suite.sql` (and `.down.sql`) is the same change in one transaction with a pre-check that stops if a table, column or function is missing.
+- **Server**: `src/server/tenant-db.ts`. `context()` returns `scopedDatabase(serviceClient, organizationId)`. For tables in an enabled group it routes `from()`/`rpc()` to a small builder that speaks the same query API the handlers already use (select, filters, order, range, single, insert, update, upsert, delete, count) and runs each statement on the `DATABASE_URL` pool inside `begin; set local role vardren_app; set_config('app.organization_id', …, true); …; commit`. Every other table still uses the service client, so the handlers did not change.
+- **Switch**: `VARDREN_DB_ISOLATION` (comma-separated groups; today only `suite`). Unset means off and the app behaves exactly as before; unsetting it is the rollback. `VARDREN_ISOLATION_POOL_SIZE` sets the pool size (default 5). At start-up the server checks it can switch to `vardren_app` and logs `[startup]` errors if not; requests on enabled tables then fail closed rather than fall back to the service role.
+- **Tests**: `tests/isolation/database-isolation.test.mjs` runs as `vardren_app` with no organisation filters and proves company A cannot read, change, delete, insert into or move company B's rows, that no company set means no rows, and that the suite's real actions work through the scoped client. CI runs it against `supabase db start` with every migration applied.
+- **Next groups**, one per migration: `evidence_*` and documents, `chat_*`, `operational_records` and incidents, then the remainder. Each adds its tables to `tableGroups` and a new group name to the switch.
+- **Known limit**: a statement on an enabled table and one on a service-role table do not share a transaction. The suite handlers do not rely on that today.

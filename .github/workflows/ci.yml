@@ -67,6 +67,15 @@ jobs:
         env:
           SQL_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: bash scripts/run-sql-tests.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Database-level company isolation tests
+        env:
+          TENANT_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: npm run test:isolation
 
   redaction:
     name: Media redaction tests

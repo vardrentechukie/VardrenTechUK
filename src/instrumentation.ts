@@ -15,6 +15,12 @@ export async function register() {
   const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"].filter((key) => !process.env[key]);
   if (missing.length) { console.error(`[startup] Missing variable(s): ${missing.join(", ")}. Records, uploads and the lone-worker sweep will not work.`); return; }
   if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(process.env.SUPABASE_URL!.trim())) console.error("[startup] Warning: SUPABASE_URL should look like https://<project-ref>.supabase.co (Supabase > Project Settings > Data API).");
+  if (process.env.VARDREN_DB_ISOLATION) {
+    const { checkIsolation } = await import("./server/tenant-db");
+    const isolation = await checkIsolation();
+    if (isolation.enabled) console.log(`[startup] Database-level company isolation is on for: ${isolation.groups.join(", ")}.`);
+    else console.error(`[startup] VARDREN_DB_ISOLATION is set but isolation cannot run${"problem" in isolation ? ` (${isolation.problem})` : ""}. Requests to those tables will fail until this is fixed. Apply supabase/migrations/20261216020000_tenant_isolation_suite.sql, or unset VARDREN_DB_ISOLATION to go back to the previous behaviour.`);
+  }
   if (process.env.VARDREN_DISABLE_SAFETY_SWEEP === "1") return;
   const { database } = await import("./server/database");
   const { sweepLoneWorkers } = await import("./server/field-ops");
