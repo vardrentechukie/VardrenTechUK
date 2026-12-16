@@ -114,7 +114,7 @@ export const collections: Collection[] = [
     statuses: st([["open", "Open", "warning"], ["assigned", "Assigned", "info"], ["confirmed", "Confirmed", "success"], ["cancelled", "Cancelled"], ["completed", "Completed", "success"]]), initial: "open",
     transitions: [tr("assigned", "confirmed", "Confirm", manageWork), tr(["open", "assigned", "confirmed"], "cancelled", "Cancel", manageWork, true), tr(["confirmed", "assigned"], "completed", "Mark complete", manageWork)],
     title: ["date", "start", "role"], columns: ["date", "start", "end", "kind", "role"],
-    fields: [date("date", "Date", true), time("start", "Starts", true), time("end", "Ends", true), pick("kind", "Shift type", ["Day", "Night", "Early", "Late", "Other"], true), num("breakMinutes", "Unpaid break (minutes)"), text("role", "Role", false, { hint: "For example Site Security Officer" }), many("qualifications", "Qualifications needed", ["SIA Security Guarding", "SIA Door Supervision", "SIA CCTV", "First Aid at Work", "FREC 3", "FREC 4", "NEBOSH"]), yes("overtime", "Overtime shift"), long("notes", "Notes")] },
+    fields: [date("date", "Date", true), time("start", "Starts", true), time("end", "Ends", true), pick("kind", "Shift type", ["Day", "Night", "Early", "Late", "Other"], true), text("post", "Post", false, { hint: "Where on site, for example Main gate" }), num("breakMinutes", "Unpaid break (minutes)"), text("role", "Role", false, { hint: "For example Site Security Officer" }), many("qualifications", "Qualifications needed", ["SIA Security Guarding", "SIA Door Supervision", "SIA CCTV", "First Aid at Work", "FREC 3", "FREC 4", "NEBOSH"]), yes("overtime", "Overtime shift"), long("notes", "Notes")] },
 
   { id: "shift-templates", app: "workforce", label: "Shift template", plural: "Shift templates", prefix: "TPL", sensitivity: "standard", read: ["workforce.read"], write: manageWork, site: "optional",
     statuses: st([["active", "Active", "success"], ["retired", "Retired"]]), initial: "active", transitions: [tr("active", "retired", "Retire", manageWork), tr("retired", "active", "Reactivate", manageWork)],
@@ -150,11 +150,11 @@ export const collections: Collection[] = [
     title: ["date"], columns: ["date", "hours", "reason"],
     fields: [date("date", "Date", true), num("hours", "Hours", true), text("reason", "Reason", true)] },
 
-  { id: "coverage", app: "workforce", label: "Coverage requirement", plural: "Coverage", prefix: "COV", sensitivity: "standard", read: ["workforce.read"], write: manageWork, site: "required",
+  { id: "coverage", app: "workforce", label: "Post", plural: "Cover plan", prefix: "COV", sensitivity: "standard", read: ["workforce.read"], write: manageWork, site: "required",
     statuses: st([["active", "Active", "success"], ["retired", "Retired"]]), initial: "active", transitions: [tr("active", "retired", "Retire", manageWork)],
     title: ["description"], columns: ["description", "days", "start", "end", "headcount"],
-    note: "The contracted staffing for a site. The roster is measured against it.",
-    fields: [text("description", "Description", true), many("days", "Days", days), time("start", "From", true), time("end", "To", true), num("headcount", "Officers required", true), many("qualifications", "Qualifications needed", ["SIA Security Guarding", "SIA Door Supervision", "SIA CCTV", "First Aid at Work"])] },
+    note: "The posts a site needs covered. Roll forward turns them into shifts, and the schedule shows any gap against them.",
+    fields: [text("description", "Post", true, { hint: "For example Main gate or Control room" }), many("days", "Days", days), time("start", "From", true), time("end", "To", true), num("headcount", "Officers required", true), many("qualifications", "Qualifications needed", ["SIA Security Guarding", "SIA Door Supervision", "SIA CCTV", "First Aid at Work"])] },
 
   { id: "working-time-exceptions", app: "workforce", label: "Working time exception", plural: "Authorised exceptions", prefix: "WTE", sensitivity: "hr", read: ["workforce.manage", "hr.manage"], write: manageWork, employee: "required",
     statuses: st([["recorded", "Recorded", "info"]]), initial: "recorded", locked: ["recorded"], title: ["rule", "date"], columns: ["rule", "date", "reason"],

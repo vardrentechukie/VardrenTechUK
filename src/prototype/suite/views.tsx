@@ -15,6 +15,7 @@ import { collectionById } from "@/config/suite/collections";
 import { suite, SuiteError, useLoad, type EmployeeLite, type Row } from "./client";
 import { CollectionView, Page, Panel, RecordDrawer as RecordDrawerLazy } from "./collection-view";
 import { useDirectory } from "./directory";
+import { takeCreate } from "./intent";
 import { FieldInput } from "./fields";
 import { AccountActions, AccountBadge, type AccountInfo } from "./account-actions";
 import { Avatar } from "@/components/ui/avatar";
@@ -49,6 +50,8 @@ export function Employees() {
   const [openId, setOpenId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const { data, error, loading, reload } = useLoad<EmployeeLite[]>(() => suite("employees.list", { q: query || undefined }), query);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the form requested from the top bar, once
+  React.useEffect(() => { if (takeCreate("employees")) setAdding(true); }, []);
   const columns: Column<EmployeeLite>[] = [
     { key: "number", header: "No.", cell: (row) => <span className="font-mono text-xs">{row.number}</span>, sortValue: (row) => row.number },
     { key: "name", header: "Name", cell: (row) => <span className="font-medium">{row.name}</span>, sortValue: (row) => row.name },
@@ -172,123 +175,8 @@ function MyProfileBody({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------- roster
-type Shift = { id: string; reference: string; status: string; version: number; employeeId: string | null; siteId: string | null; date: string; start: string; end: string; kind: string; role?: string; qualifications?: string[] };
-type RosterData = { from: string; to: string; shifts: Shift[]; employees: EmployeeLite[]; coverage: { siteId: string | null; days?: string[]; start: string; end: string; headcount: number; description: string }[]; sites: { id: string; name: string }[]; canManage: boolean };
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const monday = (date: Date) => { const copy = new Date(date); copy.setUTCHours(0, 0, 0, 0); const dow = (copy.getUTCDay() + 6) % 7; copy.setUTCDate(copy.getUTCDate() - dow); return copy; };
-const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-export function Roster() {
-  const [mode, setMode] = React.useState<"week" | "month">("week");
-  const [from, setFrom] = React.useState(() => isoDay(monday(new Date())));
-  const [month, setMonth] = React.useState(() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); });
-  const [selected, setSelected] = React.useState(() => isoDay(new Date()));
-  const [siteId, setSiteId] = React.useState("");
-  const [pick, setPick] = React.useState<Shift | null>(null);
-  const [creating, setCreating] = React.useState(false);
-  const start = mode === "week" ? from : isoDay(new Date(mondayOf(month)));
-  const span = mode === "week" ? 7 : 42;
-  const { data, error, loading, reload } = useLoad<RosterData>(() => suite("workforce.roster", { from: start, days: span, siteId: siteId || undefined }), `${start}|${span}|${siteId}`);
-  const days = Array.from({ length: 7 }, (_, index) => isoDay(new Date(Date.parse(from) + index * 86_400_000)));
-  const shift = (offset: number) => setFrom(isoDay(new Date(Date.parse(from) + offset * 86_400_000)));
-  const nameOf = (id: string | null) => data?.employees.find((person) => person.id === id)?.name ?? "";
-  const live = (data?.shifts ?? []).filter((item) => item.status !== "cancelled");
-  const gaps = data && mode === "week" ? days.flatMap((day) => data.coverage.filter((rule) => (!rule.siteId || !siteId || rule.siteId === siteId) && (!rule.days?.length || rule.days.includes(dayNames[(new Date(day).getUTCDay() + 6) % 7]))).map((rule) => {
-    const covering = live.filter((item) => item.date === day && item.siteId === rule.siteId && item.employeeId).length;
-    return covering < rule.headcount ? { day, rule, short: rule.headcount - covering } : null;
-  }).filter(Boolean) as { day: string; rule: RosterData["coverage"][number]; short: number }[]) : [];
-  const asEvent = (item: Shift): CalEvent => ({ id: item.id, kind: item.employeeId ? "shift" : "open", title: `${item.start}–${item.end}`, sub: item.employeeId ? nameOf(item.employeeId) : "Open shift", shiftKind: item.kind, start: item.date, end: item.date, status: item.status, who: item.employeeId ? nameOf(item.employeeId).split(" ")[0] : "Open", raw: item });
-  const events = live.map(asEvent);
-  const open = (event: CalEvent) => setPick(event.raw as Shift);
-  // Week view rows: everyone with a shift this week, then open shifts.
-  const rowPeople = data ? data.employees.filter((person) => live.some((item) => item.employeeId === person.id)) : [];
-  const today = isoDay(new Date());
-  const weekHours = (id: string) => live.filter((item) => item.employeeId === id).reduce((sum, item) => { const [sh, sm] = item.start.split(":").map(Number); const [eh, em] = item.end.split(":").map(Number); let mins = eh * 60 + em - (sh * 60 + sm); if (mins <= 0) mins += 1440; return sum + mins; }, 0) / 60;
-  const cell = (day: string, list: Shift[]) => (
-    <div key={day} className={cn("grid min-h-14 content-start gap-1 rounded-xl p-1", day === today ? "bg-primary-subtle" : "bg-surface")}>
-      {list.map((item) => <button key={item.id} type="button" onClick={() => setPick(item)} className={cn("truncate rounded-lg px-1.5 py-1 text-left text-2xs font-semibold tabular-nums", chipStyle(asEvent(item)))} title={`${item.start}–${item.end}${item.role ? ` · ${item.role}` : ""}`}>{item.start}–{item.end}</button>)}
-    </div>
-  );
-  const nav = mode === "week"
-    ? <><button type="button" aria-label="Previous week" onClick={() => shift(-7)} className="soft-pill grid size-10 place-items-center"><ChevronLeft className="size-4" /></button><button type="button" onClick={() => setFrom(isoDay(monday(new Date())))} className="soft-pill h-10 min-w-44 px-4 text-sm font-semibold">{new Date(days[0]).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })} – {new Date(days[6]).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</button><button type="button" aria-label="Next week" onClick={() => shift(7)} className="soft-pill grid size-10 place-items-center"><ChevronRight className="size-4" /></button></>
-    : <MonthNav month={month} onChange={(value) => { setMonth(value); setSelected(isoDay(new Date(value))); }} />;
-  return (
-    <Page title="Rostering" sub="Assigning a shift checks qualifications, licence, site, leave, overlaps, rest and weekly hours."
-      actions={<><div role="tablist" aria-label="Calendar view" className="soft-pill flex p-1">{(["week", "month"] as const).map((value) => <button key={value} role="tab" type="button" aria-selected={mode === value} onClick={() => setMode(value)} className={cn("h-8 rounded-full px-4 text-sm font-medium capitalize", mode === value ? "bg-primary text-primary-foreground" : "text-fg-secondary")}>{value}</button>)}</div>{nav}{data?.canManage && <Button onClick={() => setCreating(true)}>New shift</Button>}</>}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Legend items={shiftLegend.filter((item) => ["Day", "Early", "Late", "Night", "Open shift"].includes(item.label))} />
-        {data && data.sites.length > 1 && <select aria-label="Site" className="h-10 rounded-full border border-border-strong bg-surface px-4 text-sm" value={siteId} onChange={(event) => setSiteId(event.target.value)}><option value="">All sites</option>{data.sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select>}
-      </div>
-      {gaps.length > 0 && <div role="status" className="flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning-subtle p-3 text-sm text-warning-text"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><div>{gaps.length} coverage gap{gaps.length === 1 ? "" : "s"} this week: {gaps.slice(0, 4).map((gap) => `${new Date(gap.day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} ${gap.rule.start}–${gap.rule.end} (${gap.short} short)`).join("; ")}{gaps.length > 4 ? "…" : ""}</div></div>}
-      {error ? <EmptyState title="The roster could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : mode === "month" ? (
-        <div className="grid gap-4 lg:grid-cols-[1fr_20rem]"><MonthGrid month={month} events={events} selected={selected} onSelect={setSelected} onPick={open} /><DayAgenda day={selected} events={events} onPick={open} /></div>
-      ) : (
-        <div className="soft-card overflow-x-auto p-2 sm:p-3">
-          <div className="grid min-w-[44rem] gap-1" style={{ gridTemplateColumns: "9rem repeat(7, minmax(0, 1fr))" }}>
-            <div />
-            {days.map((day) => <div key={day} className={cn("rounded-xl py-1.5 text-center text-xs font-semibold", day === today ? "bg-primary text-primary-foreground" : "text-fg-secondary")}>{new Date(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" })}</div>)}
-            {rowPeople.length === 0 && live.filter((item) => !item.employeeId).length === 0 && <p className="col-span-8 p-4 text-sm text-fg-muted">No shifts this week.</p>}
-            {rowPeople.map((person) => <React.Fragment key={person.id}>
-              <div className="flex items-center gap-2 rounded-xl bg-surface p-2"><Avatar name={person.name} size={28} /><div className="min-w-0"><p className="truncate text-xs font-semibold">{person.name}</p><p className="text-2xs text-fg-muted">{Math.round(weekHours(person.id) * 10) / 10}h</p></div></div>
-              {days.map((day) => cell(day, live.filter((item) => item.employeeId === person.id && item.date === day).sort((a, b) => a.start.localeCompare(b.start))))}
-            </React.Fragment>)}
-            {live.some((item) => !item.employeeId) && <>
-              <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-2 text-xs font-semibold text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">Open shifts</div>
-              {days.map((day) => cell(day, live.filter((item) => !item.employeeId && item.date === day).sort((a, b) => a.start.localeCompare(b.start))))}
-            </>}
-          </div>
-        </div>
-      )}
-      {pick && data && <AssignDrawer shift={pick} data={data} onClose={() => setPick(null)} onDone={() => { setPick(null); reload(); }} />}
-      {creating && <Drawer open onOpenChange={(open) => !open && setCreating(false)}><DrawerContent title="New shift" className="max-w-xl"><div className="overflow-y-auto p-5"><NewShift onDone={() => { setCreating(false); reload(); }} /></div></DrawerContent></Drawer>}
-    </Page>
-  );
-}
-
-function NewShift({ onDone }: { onDone: () => void }) {
-  const col = collectionById("shifts")!;
-  const dir = useDirectory();
-  const [data, setData] = React.useState<Record<string, unknown>>({ kind: "Day" });
-  const [site, setSite] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [problem, setProblem] = React.useState<string>();
-  const save = async () => { setBusy(true); setProblem(undefined); try { await suite("suite.create", { collection: "shifts", data, siteId: site || null }); toast({ title: "Shift created" }); onDone(); } catch (caught) { setProblem(caught instanceof Error ? caught.message : "That could not be saved."); } finally { setBusy(false); } };
-  return <div className="grid gap-4"><FieldInput field={{ key: "_s", label: "Site", type: "site", required: true }} value={site} onChange={(value) => setSite(String(value ?? ""))} employees={dir.employees} sites={dir.sites} />{col.fields.map((field) => <FieldInput key={field.key} field={field} value={data[field.key]} onChange={(value) => setData((current) => ({ ...current, [field.key]: value }))} employees={dir.employees} sites={dir.sites} />)}{problem && <p role="alert" className="rounded-md bg-critical-subtle p-3 text-sm text-critical-text">{problem}</p>}<div><Button loading={busy} onClick={save}>Create open shift</Button></div></div>;
-}
-
-function AssignDrawer({ shift, data, onClose, onDone }: { shift: Shift; data: RosterData; onClose: () => void; onDone: () => void }) {
-  const [choice, setChoice] = React.useState(shift.employeeId ?? "");
-  const [conflicts, setConflicts] = React.useState<{ rule: string; message: string; blocking: boolean }[]>([]);
-  const [busy, setBusy] = React.useState(false);
-  const [problem, setProblem] = React.useState<string>();
-  React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears conflicts when no person is chosen
-    if (!choice) { setConflicts([]); return; }
-    let live = true;
-    suite<typeof conflicts>("workforce.conflicts", { employeeId: choice, data: shift as unknown as Record<string, unknown>, siteId: shift.siteId, shiftId: shift.id }).then((list) => { if (live) setConflicts(list); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [choice, shift]);
-  const blocked = conflicts.some((item) => item.blocking);
-  const save = async (force = false) => {
-    setBusy(true); setProblem(undefined);
-    try { await suite("workforce.assign", { id: shift.id, employeeId: choice || null, version: shift.version, force }); toast({ title: choice ? "Shift assigned" : "Shift unassigned" }); onDone(); }
-    catch (caught) { setProblem(caught instanceof Error ? caught.message : "That could not be done."); } finally { setBusy(false); }
-  };
-  return (
-    <Drawer open onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent title={`Shift ${shift.reference}`} description={`${shift.date} · ${shift.start}–${shift.end}`} className="max-w-md">
-        <div className="grid flex-1 content-start gap-4 overflow-y-auto p-5">
-          {data.canManage ? <>
-            <Field label="Assign to" htmlFor="assign"><select id="assign" className="h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm" value={choice} onChange={(event) => setChoice(event.target.value)}><option value="">Unassigned (open)</option>{data.employees.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>
-            {conflicts.length > 0 && <ul className="grid gap-2" aria-label="Checks">{conflicts.map((item) => <li key={item.message} className={cn("rounded-md p-2 text-sm", item.blocking ? "bg-critical-subtle text-critical-text" : "bg-warning-subtle text-warning-text")}>{item.blocking ? "Cannot assign: " : "Warning: "}{item.message}</li>)}</ul>}
-            {problem && <p role="alert" className="text-sm text-critical-text">{problem}</p>}
-            <div className="flex gap-2"><Button disabled={blocked} loading={busy} onClick={() => save(conflicts.length > 0)}>{conflicts.length && !blocked ? "Assign anyway and record exception" : "Save"}</Button><Button variant="secondary" onClick={onClose}>Close</Button></div>
-          </> : <p className="text-sm text-fg-secondary">{shift.employeeId ? data.employees.find((person) => person.id === shift.employeeId)?.name : "Open shift"}</p>}
-        </div>
-      </DrawerContent>
-    </Drawer>
-  );
-}
 
 // ---------------------------------------------------------------- compliance matrix
 type Matrix = { generatedAt: string; columns: string[]; rows: { employeeId: string; name: string; number: string; status: string; cells: { key: string; label: string; state: "ok" | "expiring" | "expired" | "missing" | "pending"; detail?: string }[] }[] };

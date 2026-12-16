@@ -14,6 +14,7 @@ import type { Collection } from "@/config/suite/types";
 import { FieldInput, formatValue } from "./fields";
 import { suite, SuiteError, statusOf, toneBadge, useLoad, type EmployeeLite, type ListResult, type Row } from "./client";
 import { useDirectory } from "./directory";
+import { takeCreate } from "./intent";
 
 export function Page({ title, sub, actions, children }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -30,7 +31,7 @@ export function Panel({ title, action, children, className }: { title: string; a
 
 function Shell({ embedded, title, sub, actions, children }: { embedded?: boolean; title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   if (!embedded) return <Page title={title} sub={sub} actions={actions}>{children}</Page>;
-  return <div className="grid gap-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{actions}</div>{children}</div>;
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{actions}</div>{children}</div>;
 }
 
 /** The list for one collection, with filters, a create form and the record drawer. Everything else in the suite is built from this. */
@@ -43,6 +44,12 @@ export function CollectionView({ collection, statuses, employeeId, siteId, title
   const [creating, setCreating] = React.useState(false);
   const active = filter ? [filter] : statuses ? [...statuses] : undefined;
   const { data, error, loading, reload } = useLoad<ListResult>(() => suite("suite.list", { collection, status: active, employeeId, siteId, q: query || undefined }), `${collection}|${active?.join(",")}|${employeeId}|${siteId}|${query}`);
+  // Opened from "New": start the create form once we know this person may create here.
+  React.useEffect(() => {
+    if (!data || !takeCreate(collection)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the form requested from the top bar, once
+    if (data.canCreate) setCreating(true); else toast({ title: "You can view these but not create them", description: "Ask an administrator if you need to add one." });
+  }, [data, collection]);
   if (!col) return null;
   const columns: Column<Row>[] = [
     { key: "ref", header: "Reference", cell: (row) => <span className="font-mono text-xs text-fg-secondary">{row.reference}</span>, sortValue: (row) => row.reference },
