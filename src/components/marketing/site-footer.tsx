@@ -1,35 +1,39 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Container } from "./ui";
+import { modules } from "./modules";
 
 const columns = [
-  { title: "Product", links: [["Platform", "/platform"], ["Security", "/security"], ["Request a demo", "/contact"]] },
-  { title: "Access", links: [["Sign in", "/prototype"]] },
+  { title: "Frontline", links: modules.filter((m) => m.group === "frontline").map((m) => [m.name, "/platform"] as const) },
+  { title: "Workforce and business", links: modules.filter((m) => m.group !== "frontline").map((m) => [m.name, "/platform"] as const) },
+  { title: "Company", links: [["Platform", "/platform"], ["Security", "/security"], ["Book a demo", "/contact"], ["Sign in", "/prototype"]] as const },
 ];
 
 export function SiteFooter() {
   return (
-    <footer className="bg-(--vardren-deep-navy) text-white/75">
-      <Container className="grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1fr]">
-        <div className="max-w-sm">
-          <Wordmark tone="reverse" height={28} />
-          <p className="mt-4 font-brand text-lg font-extrabold text-white">Your workforce. Your operations. One platform.</p>
-          <p className="mt-2 text-sm leading-relaxed text-fg-muted">Security workforce and operations software for the UK and Ireland.</p>
-        </div>
-        {columns.map((column) => (
-          <nav key={column.title} aria-label={column.title}>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-fg-muted">{column.title}</p>
-            <ul className="mt-4 grid gap-3 text-[15px]">
-              {column.links.map(([label, href]) => <li key={href}><Link href={href} className="hover:text-white">{label}</Link></li>)}
-            </ul>
-          </nav>
-        ))}
-      </Container>
-      <div className="border-t border-white/10">
-        <Container className="flex flex-col gap-2 py-6 text-sm text-fg-muted sm:flex-row sm:justify-between">
-          <p>© Vardren. All rights reserved.</p>
-          <p>Designed for security operations across Scotland, England, Wales and Northern Ireland.</p>
+    <footer className="px-3 pb-3 sm:px-5 sm:pb-5">
+      <div className="mk-glass mx-auto max-w-7xl rounded-[32px]">
+        <Container className="grid gap-12 py-14 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="max-w-sm">
+            <Wordmark tone="default" height={26} />
+            <p className="mt-5 font-brand text-2xl font-semibold tracking-tight text-(--mk-ink)">Your workforce. Your operations. One platform.</p>
+            <p className="mt-3 text-[15px] leading-relaxed">Security workforce and operations management for security providers and in-house security teams across the UK and Ireland.</p>
+          </div>
+          {columns.map((column) => (
+            <nav key={column.title} aria-label={column.title}>
+              <p className="text-sm font-medium text-(--mk-subtle)">{column.title}</p>
+              <ul className="mt-4 grid gap-3 text-[15px]">
+                {column.links.map(([label, href]) => <li key={label}><Link href={href} className="text-(--mk-ink-soft) hover:text-(--mk-ink) hover:underline underline-offset-4">{label}</Link></li>)}
+              </ul>
+            </nav>
+          ))}
         </Container>
+        <div className="border-t border-(--mk-line)">
+          <Container className="flex flex-col gap-2 py-6 text-sm text-(--mk-subtle) sm:flex-row sm:justify-between">
+            <p>© Vardren Technologies. All rights reserved.</p>
+            <p>Built for security operations in England, Scotland, Wales, Northern Ireland and Ireland.</p>
+          </Container>
+        </div>
       </div>
     </footer>
   );

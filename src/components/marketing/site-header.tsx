@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Menu } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Wordmark } from "@/components/brand/wordmark";
-import { ButtonLink, Container } from "./ui";
+import { ButtonLink } from "./ui";
 
 export const navLinks = [
+  { href: "/#modules", label: "Modules" },
   { href: "/platform", label: "Platform" },
   { href: "/security", label: "Security" },
   { href: "/contact", label: "Contact" },
@@ -11,27 +12,30 @@ export const navLinks = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-border-strong/80 bg-white/90 backdrop-blur">
-      <Container className="flex h-16 items-center justify-between gap-6">
-        <Link href="/" aria-label="Vardren home" className="shrink-0"><Wordmark tone="default" height={26} priority /></Link>
+    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
+      <div className="mk-glass mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 rounded-full pl-5 pr-2 sm:pl-6">
+        <Link href="/" aria-label="Vardren home" className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--mk-signal)"><Wordmark tone="default" height={24} priority /></Link>
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
           {navLinks.map((link) => (
-            <Link key={link.href} href={link.href} className="rounded-md px-3 py-2 text-[15px] font-medium text-fg-secondary hover:bg-surface-sunken hover:text-(--vardren-midnight-navy)">{link.label}</Link>
+            <Link key={link.href} href={link.href} className="rounded-full px-4 py-2 text-[15px] font-medium text-(--mk-ink-soft) transition-colors hover:bg-white hover:text-(--mk-ink)">{link.label}</Link>
           ))}
         </nav>
-        <div className="hidden items-center gap-2 md:flex">
-          <Link href="/prototype" className="rounded-md px-3 py-2 text-[15px] font-medium text-fg-secondary hover:bg-surface-sunken">Sign in</Link>
-          <ButtonLink href="/contact" className="min-h-10 px-4">Request a demo</ButtonLink>
+        <div className="hidden items-center gap-1 md:flex">
+          <Link href="/prototype" className="rounded-full px-4 py-2 text-[15px] font-medium text-(--mk-ink-soft) transition-colors hover:bg-white hover:text-(--mk-ink)">Sign in</Link>
+          <ButtonLink href="/contact" className="min-h-12 px-5">Book a demo</ButtonLink>
         </div>
         <details className="group relative md:hidden">
-          <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-md border border-border-strong text-(--vardren-midnight-navy) [&::-webkit-details-marker]:hidden" aria-label="Menu"><Menu className="size-5" aria-hidden /></summary>
-          <div className="absolute right-0 top-14 grid w-64 gap-1 rounded-xl border border-border-strong bg-white p-2 shadow-xl">
-            {navLinks.map((link) => <Link key={link.href} href={link.href} className="rounded-md px-3 py-3 text-[15px] font-medium text-fg-secondary hover:bg-surface-sunken">{link.label}</Link>)}
-            <Link href="/prototype" className="rounded-md px-3 py-3 text-[15px] font-medium text-fg-secondary hover:bg-surface-sunken">Sign in</Link>
-            <ButtonLink href="/contact" className="mt-1">Request a demo</ButtonLink>
+          <summary className="flex size-12 cursor-pointer list-none items-center justify-center rounded-full bg-(--mk-ink) text-white [&::-webkit-details-marker]:hidden" aria-label="Menu">
+            <Menu className="size-5 group-open:hidden" aria-hidden />
+            <X className="hidden size-5 group-open:block" aria-hidden />
+          </summary>
+          <div className="mk-glass absolute right-0 top-16 grid w-[min(20rem,calc(100vw-1.5rem))] gap-1 rounded-[24px] bg-white/90 p-2">
+            {navLinks.map((link) => <Link key={link.href} href={link.href} className="rounded-2xl px-4 py-3 text-base font-medium text-(--mk-ink) hover:bg-white">{link.label}</Link>)}
+            <Link href="/prototype" className="rounded-2xl px-4 py-3 text-base font-medium text-(--mk-ink) hover:bg-white">Sign in</Link>
+            <ButtonLink href="/contact" className="mt-1" arrow>Book a demo</ButtonLink>
           </div>
         </details>
-      </Container>
+      </div>
     </header>
   );
 }
