@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Home, Search, Bell, Moon, Sun, LayoutGrid, Briefcase, User } from "lucide-react";
+import { Home, Search, Bell, LayoutGrid, Briefcase, User } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -8,7 +8,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
-import { useTheme } from "@/components/providers/theme-provider";
 import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
 import { companyFromLocation } from "@/domain/tenant-address";
@@ -105,7 +104,6 @@ function Rail({ data, app, go }: { data: SuiteApps; app: App | null; go: NavTo }
 }
 
 function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; app: App | null; item: NavItem | null; go: NavTo; chrome: Chrome; onSearch: () => void }) {
-  const { theme, toggle } = useTheme();
   const pwa = useInstall();
   const headerRef = useAppHeader<HTMLElement>();
   const pills: { id: string; label: string; on: boolean; run: () => void }[] = app
@@ -120,7 +118,6 @@ function TopBar({ data, app, item, go, chrome, onSearch }: { data: SuiteApps; ap
       <div className="ml-auto flex items-center gap-1.5">
         {chrome.siteSlot}
         <button type="button" onClick={onSearch} aria-label="Search" className="soft-pill grid size-10 place-items-center text-fg-secondary"><Search className="size-4" /></button>
-        <button type="button" onClick={toggle} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} className="soft-pill hidden size-10 place-items-center text-fg-secondary sm:grid">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</button>
         <button type="button" onClick={chrome.onNotifications} aria-label={`Notifications, ${chrome.unread} unread`} className="soft-pill relative grid size-10 place-items-center text-fg-secondary"><Bell className="size-4" />{chrome.unread > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" />}</button>
         <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label="Account menu" className="rounded-full ring-2 ring-white/70"><Avatar name={data.user.name} size={40} /></button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">

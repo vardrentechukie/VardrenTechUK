@@ -2,7 +2,7 @@
  * Vardren design tokens
  * ---------------------------------------------------------------
  * Layer 1: primitives (raw palette from the Vardren brand spec).
- * Layer 2: semantic tokens (what components use), light + dark.
+ * Layer 2: semantic tokens (what components use), light only (there is no dark mode).
  * Components must only reference semantic tokens.
  */
 
@@ -79,7 +79,7 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* ===== Semantic tokens: LIGHT (Linear / Vercel style) ===== */
+/* ===== Semantic tokens: LIGHT (the only theme; matches the marketing site) ===== */
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -156,77 +156,4 @@
   --chart-3: #9ba3ec;
   --chart-4: #6b6f76;
   --chart-5: #b45309;
-}
-
-/* ===== Semantic tokens: DARK (the default) ===== */
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  --background: #0e0e13;
-  --surface: #15151d;
-  --surface-sunken: #0b0b10;
-  --surface-raised: #1a1a24;
-  --surface-hover: #222230;
-  --overlay: rgb(0 0 0 / 0.7);
-
-  --text-primary: #f5f4f9;
-  --text-secondary: #d9d8e3;
-  --text-muted: #a6a5b5;
-  --text-disabled: #6b6a7c;
-  --text-inverse: #08090a;
-  --text-link: #b7b2ff;
-
-  --border: rgb(255 255 255 / 0.08);
-  --border-strong: rgb(255 255 255 / 0.16);
-  --border-focus: #a5a0f0;
-
-  --brand: #f5f4f9;
-  --brand-accent: #a5a0f0;
-
-  --primary: #f5f4f9;
-  --primary-hover: #ffffff;
-  --primary-foreground: #0e0e13;
-  --primary-subtle: rgb(99 91 223 / 0.24);
-  --primary-subtle-foreground: #c9c5ff;
-
-  --neutral-subtle: #1f1f2b;
-  --neutral-subtle-foreground: #d9d8e3;
-
-  --success: var(--vardren-success);
-  --success-text: var(--green-400);
-  --success-subtle: rgb(22 163 74 / 0.16);
-  --success-subtle-foreground: var(--green-400);
-
-  --warning: var(--vardren-warning);
-  --warning-text: var(--amber-400);
-  --warning-subtle: rgb(217 119 6 / 0.16);
-  --warning-subtle-foreground: var(--amber-400);
-
-  --critical: #d92d20;
-  --critical-hover: #ef4436;
-  --critical-text: #f97066;
-  --critical-subtle: rgb(217 45 32 / 0.16);
-  --critical-subtle-foreground: #f97066;
-
-  --nav: #12121a;
-  --nav-foreground: #f5f4f9;
-  --nav-muted: #a6a5b5;
-  --nav-hover: #1d1d29;
-  --nav-active: #c9c5ff;
-  --nav-border: rgb(255 255 255 / 0.07);
-
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 30px -14px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 0.08), 0 20px 48px -8px rgb(0 0 0 / 0.7);
-  --glow: radial-gradient(60% 50% at 50% 0%, rgb(99 91 223 / 0.28), transparent 70%);
-  --panel-border: var(--border);
-  --wash-1: rgb(99 91 223 / 0.30);
-  --wash-2: rgb(186 92 128 / 0.12);
-  --wash-3: rgb(52 150 124 / 0.10);
-  --wash-4: rgb(70 112 204 / 0.16);
-
-  --chart-1: #a5a0f0;
-  --chart-2: #f5f4f9;
-  --chart-3: #635bdf;
-  --chart-4: #6b6f76;
-  --chart-5: #fbbf24;
 }

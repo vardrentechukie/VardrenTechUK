@@ -1,7 +1,7 @@
 /*
  * Vardren brand surfaces: the look of the public website, shared with the sign-in and sign-up screens.
  *  - .mk       the public website (src/app/(marketing)), always light.
- *  - .mk-auth  the sign-in and sign-up screens. Follows the app's light or dark theme.
+ *  - .mk-auth  the sign-in and sign-up screens. Light only (the app has no dark mode).
  * Palette: soft pastel washes, frosted glass cards, dark ink pills, signal indigo accent.
  * Defined once here so the website and the sign-in screens cannot drift apart.
  */
@@ -31,32 +31,6 @@
   --mk-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 60px -32px rgba(25, 25, 29, 0.28);
   --mk-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 40px 90px -40px rgba(25, 25, 29, 0.4);
   --mk-radius: 28px;
-}
-
-/* Dark theme for the sign-in screens: ink canvas, dusk-tinted washes, smoked glass. The ink and canvas swap, so ink pills turn white. */
-[data-theme="dark"] .mk-auth {
-  --mk-ink: #f5f4f9;
-  --mk-ink-soft: #d9d8e3;
-  --mk-muted: #a6a5b5;
-  --mk-subtle: #7a798e;
-  --mk-canvas: #0e0e13;
-  --mk-line: rgba(255, 255, 255, 0.1);
-  --mk-grid-line: rgba(255, 255, 255, 0.035);
-  --mk-signal: #a5a0f0;
-  --mk-signal-soft: rgba(99, 91, 223, 0.22);
-
-  --mk-lavender: rgba(99, 91, 223, 0.34);
-  --mk-blush: rgba(186, 92, 128, 0.16);
-  --mk-mint: rgba(52, 150, 124, 0.14);
-  --mk-sky: rgba(70, 112, 204, 0.2);
-  --mk-butter: rgba(200, 170, 80, 0.12);
-  --mk-peach: rgba(200, 120, 80, 0.12);
-
-  --mk-glass: rgba(255, 255, 255, 0.055);
-  --mk-glass-strong: rgba(22, 22, 30, 0.82);
-  --mk-glass-line: rgba(255, 255, 255, 0.1);
-  --mk-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 30px 70px -32px rgba(0, 0, 0, 0.75);
-  --mk-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 40px 90px -40px rgba(0, 0, 0, 0.85);
 }
 
 /* Frosted glass card */
@@ -115,20 +89,6 @@
   font-family: var(--font-sans);
 }
 
-[data-theme="dark"] .mk-auth {
-  --text-link: #b7b2ff;
-
-  --primary-hover: #ffffff;
-  --primary-foreground: #0e0e13;
-  --primary-subtle-foreground: #c9c5ff;
-
-  --surface: rgba(255, 255, 255, 0.05);
-  --surface-raised: rgba(255, 255, 255, 0.06);
-  --surface-sunken: rgba(255, 255, 255, 0.04);
-  --surface-hover: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.18);
-}
-
 .mk-auth ::selection {
   background: var(--mk-ink);
   color: var(--mk-canvas);
@@ -147,6 +107,3 @@
   box-shadow: 0 12px 30px -12px rgba(25, 25, 29, 0.55);
 }
 
-[data-theme="dark"] .mk-auth [data-slot="button"]:not(:disabled):is(.bg-primary) {
-  box-shadow: 0 12px 30px -14px rgba(165, 160, 240, 0.45);
-}

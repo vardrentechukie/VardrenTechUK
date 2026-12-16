@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { AlertTriangle, MessagesSquare, NotebookPen, Radar, ChevronRight, Pencil, Clock3, LayoutGrid, Check, Search as SearchIcon, History, X, FileLock2, Building2, ShieldCheck, Smartphone, LogOut, Lock, Moon, Sun, Wifi, WifiOff, RefreshCw, AlertCircle, UserRound, GitMerge, FolderOpen } from "lucide-react";
+import { AlertTriangle, MessagesSquare, NotebookPen, Radar, ChevronRight, Pencil, Clock3, LayoutGrid, Check, Search as SearchIcon, History, X, FileLock2, Building2, ShieldCheck, Smartphone, LogOut, Lock, Wifi, WifiOff, RefreshCw, AlertCircle, UserRound, GitMerge, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ import { EmptyState } from "@/components/patterns/states";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { useTheme } from "@/components/providers/theme-provider";
 import { catalogue, groupNames, type AppGroup } from "@/config/catalogue";
 import { roles } from "@/config/roles";
 import { environments } from "@/config/environments";
@@ -359,7 +358,6 @@ function ConflictDialog({ id, onClose }: { id: string | null; onClose: () => voi
 /* ================= PROFILE ================= */
 export function Profile() {
   const s = useVardren();
-  const { theme, toggle } = useTheme();
   return (
     <>
       <ScreenHeader title="Profile" back={false} />
@@ -381,7 +379,6 @@ export function Profile() {
         <Group>
           {(s.can("admin")||s.can("reports")||isOfficeRole(s.can))&&<ListRow icon={Building2} title="Full workspace" onClick={()=>{s.setPortalSection("Overview");s.setSurface("portal");}}/>}
           {s.can("admin")&&<ListRow icon={ShieldCheck} title="Administration" onClick={()=>{s.setPortalSection("Administration");s.setSurface("portal");}}/>}
-          <ListRow icon={theme === "dark" ? Sun : Moon} title={theme === "dark" ? "Light mode" : "Dark mode"} onClick={toggle} />
           <ListRow icon={Building2} title={`Change ${s.terms.site.toLowerCase()}`} meta={s.site.name} onClick={() => s.setSurface("auth")} />
           <ListRow icon={ShieldCheck} title="Privacy and data use" meta="How Vardren uses your information" onClick={() => s.nav.push("documents")} />
           <ListRow icon={Lock} title="Lock session" onClick={async () => {
