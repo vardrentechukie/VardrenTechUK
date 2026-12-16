@@ -261,8 +261,8 @@ export function AuthFlow() {
               const options = dataSource === "api" ? availableOrganizations.map((item) => ({ id: item.id, name: item.name, meta: item.slug })) : [{ id: "meridian", name: D.ORG.name, meta: "meridian.vardren.app" }, { id: "harbour", name: "Harbour Point Facilities", meta: "harbourpoint.vardren.app" }];
               if (!options.length) return <Notice tone="info" title="No organisations found">This account is not a member of any organisation yet. Ask your administrator for an invitation, or set up a new organisation.</Notice>;
               return <div className="grid gap-2" role="radiogroup" aria-label="Organisations">{options.map((o) => (
-                <button key={o.id} type="button" role="radio" aria-checked={org === o.id} onClick={() => setOrg(o.id)} className={cn("flex min-h-16 items-center gap-3 rounded-xl border p-3 text-left transition-colors", org === o.id ? "border-primary bg-primary-subtle/60 ring-1 ring-primary" : "border-border bg-surface hover:border-border-strong")}>
-                  <span className="grid size-10 place-items-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{o.name[0]}</span>
+                <button key={o.id} type="button" role="radio" aria-checked={org === o.id} onClick={() => setOrg(o.id)} className={cn("flex min-h-16 items-center gap-3 rounded-2xl border p-3 text-left transition-colors", org === o.id ? "border-primary bg-primary-subtle/60 ring-1 ring-primary" : "border-border bg-surface hover:border-border-strong")}>
+                  <span className="grid size-10 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{o.name[0]}</span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{o.name}</span><span className="block truncate font-mono text-xs text-fg-muted">{o.meta}</span></span>
                   {org === o.id && <Check className="size-5 text-primary" aria-hidden />}
                 </button>))}</div>;
@@ -274,7 +274,7 @@ export function AuthFlow() {
 
           {step === "email" && <StepPanel key="email" onSubmit={continueWithEmail}>
             {dataSource === "mock" && <Back onClick={() => setStep("org")} />}
-            <Head Icon={KeyRound} eyebrow="Welcome back" title="Sign in to your workspace" body={dataSource === "api" ? "Enter the email address for your organisation account." : D.ORG.name} />
+            <Head Icon={KeyRound} eyebrow="Welcome back" title="Sign in to your workspace" highlight="workspace" body={dataSource === "api" ? "Enter the email address for your organisation account." : D.ORG.name} />
             {dataSource === "mock" && <><Button type="button" variant="secondary" size="lg" block onClick={() => wait("mfa")}><span className="grid size-5 place-items-center rounded-sm bg-[#2563EB] text-2xs font-bold text-white">M</span> Continue with Microsoft</Button>
             <div className="flex items-center gap-3 text-xs text-fg-muted"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div></>}
             <Field label="Work email" htmlFor="signin-email" required error={err ?? undefined}><Input id="signin-email" className={field} type="email" inputMode="email" autoFocus value={id} onChange={(e) => { setId(e.target.value); setErr(null); }} autoComplete="username" placeholder="name@organisation.com" aria-invalid={!!err} /></Field>
@@ -285,8 +285,8 @@ export function AuthFlow() {
 
           {step === "password" && <StepPanel key="password" onSubmit={(event) => { event.preventDefault(); void signIn(); }}>
             <Back onClick={() => { setErr(null); setStep("email"); }} />
-            <Head Icon={Lock} title="Enter your password" body={dataSource === "api" ? "Sign in with your organisation account." : D.ORG.name} />
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-sunken px-3.5 py-3 text-sm">
+            <Head Icon={Lock} title="Enter your password" highlight="password" body={dataSource === "api" ? "Sign in with your organisation account." : D.ORG.name} />
+            <div className="flex items-center gap-3 rounded-full border border-border bg-surface py-2 pl-2 pr-2 text-sm">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold uppercase text-primary-foreground" aria-hidden>{id.trim()[0] ?? "?"}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{id}</span>
               <button type="button" className="shrink-0 rounded-full px-2 py-1 font-medium text-link hover:bg-surface-hover" onClick={() => { setErr(null); setPw(""); setStep("email"); }}>Change<span className="sr-only"> email</span></button>
@@ -306,12 +306,12 @@ export function AuthFlow() {
           {step === "signup" && <StepPanel key={"signup-" + signupStep} onSubmit={nextSignupStep}>
             <Back onClick={backSignupStep} label={signupStep === "you" ? "Back to sign in" : "Back"} />
             {signupStep === "you" && <>
-              <Head Icon={UserRound} eyebrow="Create your organisation" title="Let's start with you" body="You become the first administrator. Invite the rest of your team once you are in." />
+              <Head Icon={UserRound} eyebrow="Create your organisation" title="Let's start with you" highlight="you" body="You become the first administrator. Invite the rest of your team once you are in." />
               <Field label="Your name" htmlFor="signup-fullName" required error={signupErrors.fullName}><Input id="signup-fullName" className={field} autoFocus value={fullName} onChange={(e) => { setFullName(e.target.value); clearSignupError("fullName"); }} autoComplete="name" aria-invalid={!!signupErrors.fullName} /></Field>
               <Field label="Work email" htmlFor="signup-email" required hint="You will sign in with this address." error={signupErrors.email}><Input id="signup-email" className={field} type="email" inputMode="email" value={id} onChange={(e) => { setId(e.target.value); clearSignupError("email"); }} autoComplete="email" aria-invalid={!!signupErrors.email} /></Field>
             </>}
             {signupStep === "password" && <>
-              <Head Icon={Lock} title="Choose a password" body="Use a long passphrase you do not use anywhere else." />
+              <Head Icon={Lock} title="Choose a password" highlight="password" body="Use a long passphrase you do not use anywhere else." />
               <input type="email" value={id} autoComplete="username" readOnly hidden />
               <Field label="Password" htmlFor="signup-password" required error={signupErrors.password}><PasswordInput id="signup-password" autoFocus value={pw} onChange={(value) => { setPw(value); clearSignupError("password"); clearSignupError("passwordAgain"); }} autoComplete="new-password" shown={showPassword} onToggle={() => setShowPassword((value) => !value)} invalid={!!signupErrors.password} /></Field>
               <Field label="Confirm password" htmlFor="signup-passwordAgain" required error={signupErrors.passwordAgain}><PasswordInput id="signup-passwordAgain" value={passwordAgain} onChange={(value) => { setPasswordAgain(value); clearSignupError("passwordAgain"); }} autoComplete="new-password" shown={showPassword} onToggle={() => setShowPassword((value) => !value)} invalid={!!signupErrors.passwordAgain} /></Field>
@@ -319,10 +319,10 @@ export function AuthFlow() {
               <Notice tone="info">After your account is created you will see recovery codes once. Save them: they are the only way back in if you forget your password.</Notice>
             </>}
             {signupStep === "organisation" && <>
-              <Head Icon={Building2} title="Your organisation" body="The company your team works for. Branding and settings can be changed later in Administration." />
+              <Head Icon={Building2} title="Your organisation" highlight="organisation" body="The company your team works for. Branding and settings can be changed later in Administration." />
               <Field label="Organisation name" htmlFor="signup-organizationName" required error={signupErrors.organizationName}><Input id="signup-organizationName" className={field} autoFocus value={organizationName} onChange={(e) => { setOrganizationName(e.target.value); clearSignupError("organizationName"); if (!codeEdited) { setOrganizationCode(slugify(e.target.value)); clearSignupError("organizationCode"); } }} autoComplete="organization" aria-invalid={!!signupErrors.organizationName} /></Field>
               <Field label="Organisation code" htmlFor="signup-organizationCode" required hint="Letters, numbers and hyphens. Used in your organisation's sign-in address." error={signupErrors.organizationCode}>
-                <div className="flex h-12 items-center overflow-hidden rounded-md border border-border-strong bg-surface focus-within:ring-2 focus-within:ring-border-focus">
+                <div className="flex h-12 items-center overflow-hidden rounded-2xl border border-border-strong bg-surface focus-within:border-focus focus-within:ring-4 focus-within:ring-focus/20">
                   <span className="hidden h-full items-center border-r border-border bg-surface-sunken px-3 font-mono text-sm text-fg-muted sm:flex" aria-hidden>vardren.app/</span>
                   <input id="signup-organizationCode" value={organizationCode} onChange={(e) => { setCodeEdited(true); setOrganizationCode(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-")); clearSignupError("organizationCode"); }} placeholder="northgate-security" autoCapitalize="none" spellCheck={false} aria-invalid={!!signupErrors.organizationCode} className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-base outline-none" />
                 </div>
@@ -334,8 +334,8 @@ export function AuthFlow() {
               <Field label={`${s.terms.site} code`} htmlFor="signup-siteCode" required hint="2–12 characters, for example HQ. Shown on rosters and reports." error={signupErrors.siteCode}><Input id="signup-siteCode" className={cn(field, "font-mono uppercase tracking-wider")} value={firstSiteCode} onChange={(e) => { setSiteCodeEdited(true); setFirstSiteCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12)); clearSignupError("siteCode"); }} autoCapitalize="characters" spellCheck={false} aria-invalid={!!signupErrors.siteCode} /></Field>
             </>}
             {signupStep === "review" && <>
-              <Head Icon={ShieldCheck} title="Check and create" body="Make sure these are right. You become the organisation's first administrator." />
-              <dl className="grid min-w-0 grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface text-sm">
+              <Head Icon={ShieldCheck} title="Check and create" highlight="create" body="Make sure these are right. You become the organisation's first administrator." />
+              <dl className="grid min-w-0 grid-cols-1 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface text-sm">
                 {([["you", "Name", fullName], ["you", "Email", id], ["password", "Password", "•".repeat(Math.min(pw.length, 16))], ["organisation", "Organisation", organizationName], ["organisation", "Code", organizationCode], ["site", s.terms.site, `${firstSite} (${firstSiteCode})`]] as const).map(([target, label, value]) => (
                   <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-3"><dt className="w-20 shrink-0 text-fg-muted sm:w-24">{label}</dt><dd className="min-w-0 flex-1 truncate font-medium">{value}</dd><button type="button" className="shrink-0 rounded-full px-2 py-1 font-medium text-link hover:bg-surface-hover" onClick={() => setSignupStep(target)}>Edit<span className="sr-only"> {label}</span></button></div>
                 ))}
@@ -361,7 +361,7 @@ export function AuthFlow() {
 
           {step === "device" && (dataSource === "api" ? <StepPanel key="device">
             <Head Icon={ShieldCheck} title="Secure your account" body="Your organisation requires an authenticator app before you can open its workspace."/>
-            <div className="rounded-xl border border-border bg-surface p-1"><AccountSecurity/></div>
+            <div className="rounded-2xl border border-border bg-surface p-1"><AccountSecurity/></div>
             {err && <Notice>{err}</Notice>}
             <Button size="lg" block loading={busy} onClick={async()=>{setBusy(true);setErr(null);try{applyLogin(await services.session.currentWorkspace());setStep("site");}catch(error){setErr(error instanceof Error?error.message:"Complete authenticator setup first.");}finally{setBusy(false);}}}>Continue to workspace <ArrowRight aria-hidden /></Button>
           </StepPanel> : <StepPanel key="device">
@@ -377,13 +377,13 @@ export function AuthFlow() {
             <Head Icon={MapPin} eyebrow={`Signed in as ${D.me.name}`} title={D.sites.length ? `Choose your ${s.terms.site.toLowerCase()}` : `Add your first ${s.terms.site.toLowerCase()}`} body={D.sites.length ? `${s.role.name} · ${D.ORG.name}` : "Your organisation is ready. Add the site your team works at to open the workspace."} />
             {D.sites.length > 0 ? <div className="grid gap-2">
               {D.sites.map((x) => (
-                <button key={x.id} type="button" onClick={() => finish(x.id)} className="group flex min-h-16 items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:border-primary hover:bg-primary-subtle/40">
-                  <span className="grid size-11 place-items-center rounded-lg bg-surface-sunken font-mono text-xs font-semibold">{x.code}</span>
+                <button key={x.id} type="button" onClick={() => finish(x.id)} className="group flex min-h-16 items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left transition-colors hover:border-primary hover:bg-primary-subtle/40">
+                  <span className="grid size-11 place-items-center rounded-full bg-surface-sunken font-mono text-xs font-semibold">{x.code}</span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.name}</span><span className="block truncate text-xs text-fg-muted">{x.client}</span></span>
                   {x.id === s.siteId ? <Badge tone="info">Last used</Badge> : <ArrowRight className="size-4 text-fg-muted transition-transform group-hover:translate-x-0.5" aria-hidden />}
                 </button>
               ))}
-            </div> : <form className="grid gap-4 rounded-xl border border-border bg-surface p-4" onSubmit={(event) => { event.preventDefault(); if (siteName.trim() && siteCode.trim()) void addFirstSite(); }}>
+            </div> : <form className="grid gap-4 rounded-2xl border border-border bg-surface p-4" onSubmit={(event) => { event.preventDefault(); if (siteName.trim() && siteCode.trim()) void addFirstSite(); }}>
               <Field label={`${s.terms.site} name`} htmlFor="first-site-name"><Input id="first-site-name" className={field} value={siteName} onChange={(e) => { setSiteName(e.target.value); if (!siteCode || siteCode === suggestSiteCode(siteName)) setSiteCode(suggestSiteCode(e.target.value)); }} /></Field>
               <Field label={`${s.terms.site} code`} htmlFor="first-site-code"><Input id="first-site-code" className={cn(field, "font-mono uppercase")} value={siteCode} onChange={(e) => setSiteCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12))} /></Field>
               {siteError && <Notice>{siteError}</Notice>}
@@ -491,7 +491,7 @@ function CodeInput({ value, onChange, invalid }: { value: string; onChange: (val
           value={value[index] ?? ""}
           onChange={(event) => { const typed = event.target.value.replace(/\D/g, ""); if (typed.length > 1) { set(typed, typed.length); return; } const chars = value.padEnd(6, " ").split(""); chars[index] = typed || " "; set(chars.join("").replace(/ /g, ""), typed ? index + 1 : index); }}
           onKeyDown={(event) => { if (event.key === "Backspace" && !value[index] && index > 0) { refs.current[index - 1]?.focus(); onChange(value.slice(0, index - 1)); } if (event.key === "ArrowLeft") refs.current[index - 1]?.focus(); if (event.key === "ArrowRight") refs.current[index + 1]?.focus(); }}
-          className={cn("h-14 w-full min-w-0 rounded-xl border bg-surface text-center font-mono text-2xl font-semibold outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/30", invalid ? "border-critical" : "border-border-strong")} />
+          className={cn("h-14 w-full min-w-0 rounded-2xl border bg-surface text-center font-mono text-2xl font-semibold text-fg outline-none transition-colors focus:border-focus focus:ring-4 focus:ring-focus/20", invalid ? "border-critical" : "border-border-strong")} />
       ))}
     </div>
   );
