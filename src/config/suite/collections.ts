@@ -45,7 +45,7 @@ export const collections: Collection[] = [
     transitions: [tr(["pending", "blocked"], "in-progress", "Start", manageCompliance), tr(["pending", "in-progress"], "done", "Mark complete", manageCompliance), tr(["pending", "in-progress"], "blocked", "Block", manageCompliance, true), tr("done", "pending", "Reopen", manageHr, true)],
     title: ["step"], columns: ["order", "step", "owner", "dueDate"],
     note: "Employees who have not completed the mandatory steps are blocked from shift assignment.",
-    fields: [num("order", "Order"), pick("step", "Step", ["Personal information", "Right to work", "Vetting", "Licensing", "Employment contract", "Payroll information", "Induction", "Equipment", "Activation"], true), yes("mandatory", "Mandatory before deployment"), text("owner", "Responsible team"), date("dueDate", "Due"), long("notes", "Notes")] },
+    fields: [num("order", "Order"), pick("step", "Step", ["Personal information", "Right to work", "Vetting", "Licensing", "Employment contract", "Payroll information", "Buddy assigned", "Equipment", "Induction", "Activation", "First-week plan agreed", "30-day check-in", "60-day check-in", "90-day check-in"], true), yes("mandatory", "Mandatory before deployment"), text("owner", "Responsible team"), date("dueDate", "Due"), long("notes", "Notes")] },
 
   { id: "leave-requests", app: "hr", label: "Leave request", plural: "Leave", prefix: "LVE", sensitivity: "hr", read: ["hr.manage", "workforce.manage"], write: hrOrWork, self: true, selfCreate: true, employee: "required",
     statuses: st([["submitted", "Awaiting approval", "warning"], ["approved", "Approved", "success"], ["declined", "Declined", "critical"], ["cancelled", "Cancelled"]]), initial: "submitted", locked: ["approved", "declined", "cancelled"],
