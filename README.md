@@ -18,7 +18,7 @@ Use Node.js 24. Vardren runs as a Next.js service on Railway or locally. Configu
 | `BETTER_AUTH_SECRET` | A persistent random secret of **at least 48 characters**, for example `openssl rand -hex 32`. Also encrypts integration credentials, so do not rotate it casually. |
 | `DATABASE_URL` | The Supabase Postgres connection string. For the persistent Railway service, use the IPv4-compatible **session pooler** (port 5432). Server-only. |
 | `DATABASE_CA_CERT` | Recommended. Supabase's SSL certificate (Project Settings > Database > SSL configuration), pasted as PEM text. With it the database connection is verified; without it the connection is encrypted but unverified and a start-up warning is logged. |
-| `VARDREN_DB_ISOLATION` | Optional. Database-level company isolation. `suite` runs the suite and employee tables as the restricted `vardren_app` role, so the database itself refuses another company's rows. Run `sql/tenant-isolation-suite.sql` on the database first. Leave unset to keep the previous behaviour. |
+| `VARDREN_DB_ISOLATION` | Optional. Database-level company isolation. `suite` runs the suite and employee tables and `evidence` runs the evidence tables (comma-separate to enable both) as the restricted `vardren_app` role, so the database itself refuses another company's rows. Run `sql/tenant-isolation-suite.sql` on the database first. Leave unset to keep the previous behaviour. |
 | `VARDREN_ISOLATION_POOL_SIZE` | Optional. Connections for isolated queries (default 5). |
 | `SUPABASE_URL` | The private backend project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only. Never give it a `NEXT_PUBLIC_` prefix. |
