@@ -15,6 +15,7 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
 /**
  * The shared engine behind HR, Workforce, Compliance, Recruitment, Payroll, Clients, Assets and Patrols.
@@ -192,8 +193,11 @@ async function employeeNames(ctx: Context, ids: (string | null)[]) {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))];
   const names = new Map<string, string>();
   if (!wanted.length) return names;
-  const { data } = await dbOf(ctx).from("employees").select("id, first_name, last_name").eq("organization_id", ctx.organization.id).in("id", wanted);
-  for (const person of (data ?? []) as { id: string; first_name: string; last_name: string }[]) names.set(person.id, `${person.first_name} ${person.last_name}`);
+  // In batches: a long list of ids does not fit in one request, and a capped answer would silently drop names.
+  for (let i = 0; i < wanted.length; i += 100) {
+    const { data } = await dbOf(ctx).from("employees").select("id, first_name, last_name").eq("organization_id", ctx.organization.id).in("id", wanted.slice(i, i + 100));
+    for (const person of (data ?? []) as { id: string; first_name: string; last_name: string }[]) names.set(person.id, `${person.first_name} ${person.last_name}`);
+  }
   return names;
 }
 
@@ -1003,10 +1007,25 @@ async function labourCosts(ctx: Context, raw: unknown) {
     const hours = shiftHours(row.data);
     const rate = rateFor(row.employee_id, row.site_id);
     entry.hours += hours;
-    if (rate) entry.cost += hours * rate.hourly * (row.data.overtime ? rate.overtime : 1); else entry.unrated += hours;
+    if (rate) entry.cost += Math.round(hours * rate.hourly * (row.data.overtime ? rate.overtime : 1) * 100); else entry.unrated += hours;
     bySite.set(key, entry);
   }
-  return { from: input.from, to: input.to, rows: [...bySite.entries()].map(([siteId, value]) => ({ siteId: siteId === "none" ? null : siteId, siteName: ctx.sites.find((site: { id: string; name: string }) => site.id === siteId)?.name ?? "No site", hours: Math.round(value.hours * 10) / 10, cost: Math.round(value.cost * 100) / 100, unratedHours: Math.round(value.unrated * 10) / 10 })), note: "Estimated from rostered shifts and the pay rates you have entered. Hours with no matching rate are shown separately." };
+  return { from: input.from, to: input.to, rows: [...bySite.entries()].map(([siteId, value]) => ({ siteId: siteId === "none" ? null : siteId, siteName: ctx.sites.find((site: { id: string; name: string }) => site.id === siteId)?.name ?? "No site", hours: Math.round(value.hours * 10) / 10, cost: value.cost / 100, unratedHours: Math.round(value.unrated * 10) / 10 })), note: "Estimated from rostered shifts and the pay rates you have entered. Hours with no matching rate are shown separately." };
+}
+
+type ExportRow = { id: string; reference: string; employee_id: string | null; data: Record<string, unknown> };
+const PAGE = 1000, MAX_PAGES = 200;
+/** Reads every row of a query in stable pages. Refuses (rather than truncates) if the query fails or is unreasonably large. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message?: string } | null }>, label: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (let n = 0; n < MAX_PAGES; n += 1) {
+    const { data, error } = await page(n * PAGE, n * PAGE + PAGE - 1);
+    if (error) throw new Error(`The ${label} could not be loaded for the payroll export.`);
+    const batch = (data ?? []) as T[];
+    rows.push(...batch);
+    if (batch.length < PAGE) return rows;
+  }
+  throw new HttpError(409, `There are too many ${label} to export in one go. Narrow the pay period.`);
 }
 
 async function exportPayroll(ctx: Context, raw: unknown) {
@@ -1016,17 +1035,37 @@ async function exportPayroll(ctx: Context, raw: unknown) {
   if (period.collection !== "pay-periods" || !["approved", "exported"].includes(period.status)) throw new HttpError(409, "Approve the pay period before exporting it.");
   const start = String(period.data.start), end = String(period.data.end);
   const db = dbOf(ctx);
-  const { data: sheets } = await db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").eq("status", "approved").gte("data->>periodStart", start).lte("data->>periodEnd", end);
-  const { data: expenses } = await db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "expenses").eq("status", "approved").gte("data->>date", start).lte("data->>date", end);
-  const people = await employeeNames(ctx, [...(sheets ?? []), ...(expenses ?? [])].map((row: { employee_id: string | null }) => row.employee_id));
-  const totals = new Map<string, { hours: number; overtime: number; expenses: number }>();
-  for (const row of (sheets ?? []) as { employee_id: string; data: Record<string, unknown> }[]) { const t = totals.get(row.employee_id) ?? { hours: 0, overtime: 0, expenses: 0 }; t.hours += Number(row.data.hours ?? 0); t.overtime += Number(row.data.overtimeHours ?? 0); totals.set(row.employee_id, t); }
-  for (const row of (expenses ?? []) as { employee_id: string; data: Record<string, unknown> }[]) { const t = totals.get(row.employee_id) ?? { hours: 0, overtime: 0, expenses: 0 }; t.expenses += Number(row.data.amount ?? 0); totals.set(row.employee_id, t); }
-  const { data: emps } = await db.from("employees").select("id, employee_number").eq("organization_id", ctx.organization.id).in("id", [...totals.keys()]);
-  const numbers = new Map(((emps ?? []) as { id: string; employee_number: string }[]).map((row) => [row.id, row.employee_number]));
+  // Every approved record in the period is read, page by page. A single capped query would silently leave people out of the export.
+  const sheets = await allRows<ExportRow>((from, to) => db.from("suite_records").select("id, reference, employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").eq("status", "approved").gte("data->>periodStart", start).lte("data->>periodEnd", end).order("id").range(from, to), "timesheets");
+  const expenses = await allRows<ExportRow>((from, to) => db.from("suite_records").select("id, reference, employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "expenses").eq("status", "approved").gte("data->>date", start).lte("data->>date", end).order("id").range(from, to), "expenses");
+  const people = await employeeNames(ctx, [...sheets, ...expenses].map((row) => row.employee_id));
+  const totals = new Map<string, { minutes: number; overtime: number; pence: number }>();
+  const totalFor = (id: string) => { const t = totals.get(id) ?? { minutes: 0, overtime: 0, pence: 0 }; totals.set(id, t); return t; };
+  try {
+    for (const row of sheets) {
+      if (!row.employee_id) throw new AmountError(`Timesheet ${row.reference} has no employee.`);
+      const hours = toMinutes(row.data.hours, `Timesheet ${row.reference} hours`), overtime = toMinutes(row.data.overtimeHours, `Timesheet ${row.reference} overtime hours`);
+      if (overtime > hours) throw new AmountError(`Timesheet ${row.reference} has more overtime than total hours.`);
+      const t = totalFor(row.employee_id); t.minutes += hours; t.overtime += overtime;
+    }
+    for (const row of expenses) {
+      if (!row.employee_id) throw new AmountError(`Expense ${row.reference} has no employee.`);
+      totalFor(row.employee_id).pence += toPence(row.data.amount, `Expense ${row.reference} amount`);
+    }
+  } catch (error) {
+    if (error instanceof AmountError) throw new HttpError(409, `The export was stopped so nobody is paid from bad data. ${error.message}`);
+    throw error;
+  }
+  const numbers = new Map<string, string>();
+  const ids = [...totals.keys()];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: emps, error } = await db.from("employees").select("id, employee_number").eq("organization_id", ctx.organization.id).in("id", ids.slice(i, i + 100));
+    if (error) throw new Error("Employee numbers could not be loaded for the payroll export.");
+    for (const row of (emps ?? []) as { id: string; employee_number: string }[]) numbers.set(row.id, row.employee_number);
+  }
   const csv = (value: string) => `"${value.replaceAll('"', '""').replace(/^[=+\-@\t\r]/, "'$&")}"`;
   const lines = ["Employee number,Name,Regular hours,Overtime hours,Approved expenses"];
-  for (const [id, t] of totals) lines.push([csv(numbers.get(id) ?? ""), csv(people.get(id) ?? ""), (t.hours - t.overtime).toFixed(2), t.overtime.toFixed(2), t.expenses.toFixed(2)].join(","));
+  for (const [id, t] of totals) lines.push([csv(numbers.get(id) ?? ""), csv(people.get(id) ?? ""), formatHours(t.minutes - t.overtime), formatHours(t.overtime), formatPence(t.pence)].join(","));
   await audit(ctx, "Payroll export generated", "suite:pay-periods", period.reference);
   return { filename: `payroll-${String(period.data.name ?? period.reference).replace(/[^A-Za-z0-9._-]+/g, "-")}.csv`, rows: totals.size, csv: lines.join("\r\n") + "\r\n", note: "Hours and approved expenses only. Pay, tax and pensions are calculated in your payroll provider." };
 }
