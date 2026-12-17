@@ -1,3 +1,4 @@
+import { resolveTheoConfig, theoAvailability } from "@/domain/theo/config";
 import "server-only";
 import { z } from "zod";
 import { apps, appById, moduleOf, modules, planIncludes } from "@/config/suite/apps";
@@ -1065,11 +1066,12 @@ async function appsList(ctx: Context) {
 
 /**
  * Theo's availability for this person. Access is checked here on the server, not by hiding the bubble.
- * Theo has no AI backend yet, so this reports that honestly; nothing here calls an AI provider.
+ * This only reports configuration; it never calls the AI provider (see src/server/theo).
  */
 async function theoStatus(ctx: Context) {
   requireCapability(ctx, "ai.theo");
-  return { enabled: false as const, reason: "Theo has not been switched on for your organisation yet." };
+  const availability = theoAvailability(resolveTheoConfig(), ctx.organization.id);
+  return availability.enabled ? { enabled: true as const, maxInputChars: availability.config.limits.maxInputChars } : { enabled: false as const, reason: availability.reason };
 }
 
 async function tasks(ctx: Context) {
