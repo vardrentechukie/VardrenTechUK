@@ -502,7 +502,7 @@ function ModulesStep({ profile, patch, e, clear, apps, recommended }: StepProps 
   return <>
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary-subtle/40 p-4">
       <Sparkles className="size-5 text-primary" aria-hidden />
-      <p className="min-w-0 flex-1 text-sm">We recommend <strong>{recommended.length} applications</strong> for {orgTypes.find((type) => type.id === profile.services.orgType)?.label.toLowerCase() ?? "your organisation"}.</p>
+      <p className="min-w-0 flex-1 text-sm">We recommend <strong>{recommended.length} modules</strong> for {orgTypes.find((type) => type.id === profile.services.orgType)?.label.toLowerCase() ?? "your organisation"}.</p>
       <Button type="button" size="sm" variant="secondary" onClick={() => { patch((draft) => { draft.modules.apps = [...recommended]; }); clear("modules.apps"); }}>Use recommended</Button>
     </div>
     {e("modules.apps") && <p role="alert" id={idOf("modules.apps")} tabIndex={-1} className="text-sm text-critical-text">{e("modules.apps")}</p>}
@@ -563,14 +563,14 @@ function ReviewStep({ profile, snap, options, goTo }: { profile: OnboardingProfi
     { step: "contacts", items: [["Main contact", `${p.contacts.primary.name} · ${p.contacts.primary.email}`], ["24-hour line", p.contacts.operations.phone]] },
     { step: "sites", items: [["Clients", p.sites.clients.map((client) => client.name).join(", ") || "None"], ["Sites", p.sites.sites.map((site) => `${site.name} (${site.code})`).join(", ")]] },
     { step: "operations", items: [["Shift patterns", p.operations.shiftPatterns.map((pattern) => `${pattern.name} ${pattern.start}–${pattern.end}`).join(", ")], ["Working time", `${p.operations.maxShiftHours}h max shift · ${p.operations.minRestHours}h rest · ${p.operations.weeklyHoursLimit}h week`], ["Lone worker", `Check in every ${p.operations.loneWorkerMinutes} minutes`]] },
-    { step: "modules", items: [["Applications", p.modules.apps.map(appName).join(", ")]] },
+    { step: "modules", items: [["Modules", p.modules.apps.map(appName).join(", ")]] },
     { step: "team", items: [["Invitations", p.team.invites.length ? p.team.invites.map((invite) => `${invite.email} (${roleName(invite.roleId)})`).join(", ") : "None yet"], ["Two-factor", p.team.requireMfa ? "Required for everyone" : "Optional"], ["Sessions", `${p.team.sessionHours} hours`]] },
   ];
   const problems = onboardingSteps.filter((step) => step !== "review" && Object.keys(validateOnboardingStep(step, p, options)).length);
   return <>
     {problems.length > 0 ? <Notice tone="warning" title="A few sections need attention">{problems.map((step) => onboardingStepInfo[step].label).join(", ")}. Use Edit to finish them.</Notice>
       : snap.completedAt ? <Notice tone="success" title="Your workspace is live">Changes here update your settings. Records created during setup are not duplicated.</Notice>
-      : <Notice tone="info" title="What launching does">Applies your applications, terminology and security settings, creates your clients, shift templates, training courses and pay rate, then sends your invitations.</Notice>}
+      : <Notice tone="info" title="What launching does">Applies your modules, terminology and security settings, creates your clients, shift templates, training courses and pay rate, then sends your invitations.</Notice>}
     {rows.map((row) => (
       <section key={row.step} className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">

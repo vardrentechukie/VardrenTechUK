@@ -56,7 +56,13 @@ export type NavKind =
   | { kind: "legacy"; section: string; tab?: string }
   | { kind: "mobile"; screen: string }
   | { kind: "view"; view: string };
-export type NavItem = { id: string; label: string; needs?: readonly Capability[] } & NavKind;
+/**
+ * A section that has been folded into another keeps its entry so old addresses and in-app links still work.
+ * `hidden` takes it out of the side rail and search. `redirect` sends people to the section that now holds its content,
+ * when they are allowed to open that section. Otherwise the entry opens as before.
+ */
+export type NavRedirect = { app: AppId; nav: string };
+export type NavItem = { id: string; label: string; needs?: readonly Capability[]; hidden?: boolean; redirect?: NavRedirect } & NavKind;
 export type AppGroup = "security" | "people" | "business";
 export type App = {
   id: AppId; name: string; group: AppGroup; description: string; icon: string;

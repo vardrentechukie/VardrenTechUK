@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Building2,Languages,MapPin,Users,ShieldCheck,Smartphone,ClipboardList,Tags,BellRing,GitBranch,Archive,ScrollText,Plug,Palette,Lock,MessagesSquare } from "lucide-react";
+import { Building2,Languages,MapPin,Users,ShieldCheck,Smartphone,ClipboardList,Tags,BellRing,GitBranch,Archive,ScrollText,Plug,Palette,Lock,MessagesSquare,Boxes } from "lucide-react";
 import { RestrictedState } from "@/components/patterns/states";
 import { cn } from "@/lib/utils";
 import { useVardren } from "../../store";
@@ -8,10 +8,11 @@ import { AdminProvider } from "./provider";
 import { OrganizationSettings,TerminologySettings,PermissionsSettings,CategoriesSettings,NotificationsSettings,ApprovalsSettings,RetentionSettings,FormsSettings } from "./configuration";
 import { SitesSettings,UsersSettings,ChannelsSettings,DevicesSettings } from "./directories";
 import { BrandExperience } from "./brand-experience";
+import { Applications } from "../../suite/applications";
 import { BrandingSettings,IntegrationsSettings,SecuritySettings,AuditSettings } from "./system";
 
 const sections=[
-  ["org","Organisation and modules",Building2,OrganizationSettings],["terms","Terminology",Languages,TerminologySettings],
+  ["org","Organisation and officer apps",Building2,OrganizationSettings],["apps","Modules",Boxes,()=><Applications embedded/>],["terms","Terminology",Languages,TerminologySettings],
   ["sites","Sites",MapPin,SitesSettings],["users","Users",Users,UsersSettings],["roles","Roles and permissions",ShieldCheck,PermissionsSettings],
   ["channels","Communications",MessagesSquare,ChannelsSettings],["devices","Sessions and devices",Smartphone,DevicesSettings],
   ["forms","Forms",ClipboardList,FormsSettings],["categories","Incident categories",Tags,CategoriesSettings],

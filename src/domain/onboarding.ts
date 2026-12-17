@@ -9,12 +9,12 @@ export type OnboardingStep = (typeof onboardingSteps)[number];
 
 export const onboardingStepInfo: Record<OnboardingStep, { label: string; title: string; body: string }> = {
   company: { label: "Company", title: "Company details", body: "Your legal entity. These details appear on reports, statements and client documents." },
-  services: { label: "Services", title: "What you do", body: "We use this to set your terminology and recommend the right applications." },
+  services: { label: "Services", title: "What you do", body: "We use this to set your terminology and recommend the right modules." },
   compliance: { label: "Compliance", title: "Licensing and compliance", body: "Your regulator, approved contractor status and what you check for every member of staff." },
   contacts: { label: "Contacts", title: "Key contacts", body: "Who clients, staff and regulators reach, including your 24-hour control number." },
   sites: { label: "Sites", title: "Clients and sites", body: "The clients you work for and the places your team works. You can add more at any time." },
   operations: { label: "Operations", title: "Shifts, pay and working time", body: "Shift patterns, pay rules and the working time limits used when you build rosters." },
-  modules: { label: "Applications", title: "Choose your applications", body: "Switch on what you need now. Everything can be changed later in Administration." },
+  modules: { label: "Modules", title: "Choose your modules", body: "Switch on what you need now. Everything can be changed later in Administration." },
   team: { label: "Team", title: "Invite your team and secure access", body: "Invite managers and staff, and decide how strictly sign-in is protected." },
   review: { label: "Review", title: "Review and launch", body: "Check everything below. You can edit any section before you launch." },
 };
@@ -195,7 +195,7 @@ export function environmentFor(profile: OnboardingProfile): string {
   return "security-operations";
 }
 
-/** Suggested applications from the type of organisation and the services offered. Administration is always on. */
+/** Suggested modules from the type of organisation and the services offered. Administration is always on. */
 export function recommendedApps(profile: OnboardingProfile): string[] {
   const { orgType, services, headcount } = profile.services;
   const has = (id: string) => services.includes(id);
@@ -301,8 +301,8 @@ export function validateOnboardingStep(step: OnboardingStep, profile: Onboarding
     pushIf(e, "operations.loneWorkerMinutes", !between(o.loneWorkerMinutes, 15, 240) && "Enter between 15 and 240 minutes.");
   }
   if (step === "modules") {
-    pushIf(e, "modules.apps", !profile.modules.apps.length && "Choose at least one application.");
-    pushIf(e, "modules.apps", options.appIds && profile.modules.apps.some((id) => !options.appIds!.includes(id)) && "Remove the unknown application.");
+    pushIf(e, "modules.apps", !profile.modules.apps.length && "Choose at least one module.");
+    pushIf(e, "modules.apps", options.appIds && profile.modules.apps.some((id) => !options.appIds!.includes(id)) && "Remove the unknown module.");
   }
   if (step === "team") {
     const t = profile.team;
@@ -337,7 +337,7 @@ export type LaunchStatus = { onboardingComplete: boolean; sites: number; members
 export type LaunchItem = { id: string; title: string; body: string; done: boolean; action: "onboarding" | "pin" | "security" | "branding" | "users" | "sites" | "email" };
 export function launchChecklist(status: LaunchStatus): LaunchItem[] {
   return [
-    { id: "setup", title: "Finish company setup", body: "Company details, compliance, operations and applications.", done: status.onboardingComplete, action: "onboarding" },
+    { id: "setup", title: "Finish company setup", body: "Company details, compliance, operations and modules.", done: status.onboardingComplete, action: "onboarding" },
     { id: "two-factor", title: "Protect your account with two-factor", body: "Administrators should always use an authenticator.", done: status.twoFactor, action: "security" },
     { id: "pin", title: "Set your approval PIN", body: "Needed to invite people and approve sensitive changes.", done: status.hasPin, action: "pin" },
     { id: "sites", title: "Add your sites", body: "Every site your team works at, with its client.", done: status.sites > 0, action: "sites" },

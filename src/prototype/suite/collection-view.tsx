@@ -18,8 +18,8 @@ import { takeCreate } from "./intent";
 
 export function Page({ title, sub, actions, children }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-[1600px] gap-4 p-3 sm:p-5 lg:px-8 lg:py-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4"><div><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{sub && <p className="max-w-3xl text-sm text-fg-secondary">{sub}</p>}</div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
+    <div className="mx-auto grid max-w-[1600px] gap-4 p-3 sm:p-5 lg:px-6 lg:py-5">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3"><div><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{sub && <p className="max-w-3xl text-sm text-fg-secondary">{sub}</p>}</div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
       {children}
     </div>
   );

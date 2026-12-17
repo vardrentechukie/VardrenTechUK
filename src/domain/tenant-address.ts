@@ -2,7 +2,10 @@
  * A company's own address: /<company-name>. The company comes from the address alone, never from anything the browser remembers,
  * so two companies can never share a page, a brand or a sign-in. Everything that is not a company is reserved here.
  */
+import { topLevelSegments } from "../config/routes.ts";
 export const reservedAddresses = new Set([
+  // Every top-level area of the single-domain routing structure (see src/config/routes.ts), so no company can take one.
+  ...topLevelSegments,
   "api", "auth", "client", "invite", "design-system", "prototype", "statement", "contact", "platform", "console", "security", "app", "admin", "login", "signin", "sign-in",
   "modules", "signup", "sign-up", "logout", "www", "help", "support", "status", "docs", "blog", "pricing", "about", "legal", "privacy", "terms", "static", "assets", "_next", "o", "vardren",
 ]);

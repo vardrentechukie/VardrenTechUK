@@ -26,16 +26,29 @@ export type Go = (target: { collection?: string; view?: string; statuses?: strin
 
 const toneText: Record<string, string> = { neutral: "text-fg", warning: "text-warning-text", critical: "text-critical-text", success: "text-success-text" };
 
-export function Tiles({ app, go, title, sub }: { app: string; go: Go; title: string; sub?: string }) {
-  const { data, error, loading } = useLoad<{ tiles: Tile[] }>(() => suite("suite.dashboard", { app }), app);
+/** Figures that are zero are not a worry, so a warning or critical colour only shows when there is something to act on. */
+const effectiveTone = (tile: Tile) => (tile.tone === "warning" || tile.tone === "critical") && Number(tile.value) === 0 ? "neutral" : tile.tone ?? "neutral";
+const attentionRank = (tile: Tile) => { const tone = effectiveTone(tile); return tone === "critical" ? 0 : tone === "warning" ? 1 : 2; };
+
+/** Figures for one application, or for every application that shares one overview. Each figure opens in the application it came from. */
+export function Tiles({ sources, title, sub }: { sources: { id: string; go: Go }[]; title: string; sub?: string }) {
+  const key = sources.map((source) => source.id).join(",");
+  const { data, error, loading } = useLoad<{ id: string; tiles: Tile[] }[]>(() => Promise.all(sources.map(async (source) => ({ id: source.id, tiles: (await suite<{ tiles: Tile[] }>("suite.dashboard", { app: source.id })).tiles }))), key);
+  const tiles = (data ?? []).flatMap((entry) => entry.tiles.map((tile) => ({ ...tile, source: entry.id }))).sort((a, b) => attentionRank(a) - attentionRank(b));
+  const attention = tiles.filter((tile) => attentionRank(tile) < 2).length;
   return (
     <Page title={title} sub={sub}>
-      {error ? <EmptyState title="The overview could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : !data?.tiles.length ? <EmptyState title="Nothing to summarise yet" body="Figures appear here as records are added." /> :
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{data.tiles.map((tile) => (
-          <button key={tile.label} type="button" disabled={!tile.to} onClick={() => tile.to && go(tile.to)} className="grid gap-1 rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors enabled:hover:bg-surface-hover">
-            <span className="text-sm text-fg-secondary">{tile.label}</span>
-            <span className={cn("text-2xl font-semibold tabular-nums", toneText[tile.tone ?? "neutral"])}>{tile.value}</span>
-          </button>))}</div>}
+      {error ? <EmptyState title="The overview could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : !tiles.length ? <EmptyState title="Nothing to summarise yet" body="Figures appear here as records are added." /> : (
+        <>
+          <p className={cn("text-sm", attention ? "font-medium text-warning-text" : "text-fg-secondary")}>{attention ? `${attention} ${attention === 1 ? "figure needs" : "figures need"} attention` : "Nothing needs attention."}</p>
+          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface-raised sm:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Figures">
+            {tiles.map((tile) => (
+              <button key={`${tile.source}/${tile.label}`} type="button" disabled={!tile.to} onClick={() => tile.to && sources.find((source) => source.id === tile.source)?.go(tile.to)} className="grid min-w-0 gap-0.5 border-b border-r border-border px-4 py-3 text-left transition-colors enabled:hover:bg-surface-hover">
+                <span className="truncate text-xs text-fg-secondary">{tile.label}</span>
+                <span className={cn("text-xl font-semibold tabular-nums", toneText[effectiveTone(tile)])}>{tile.value}</span>
+              </button>))}
+          </div>
+        </>)}
     </Page>
   );
 }
@@ -183,11 +196,14 @@ type Matrix = { generatedAt: string; columns: string[]; rows: { employeeId: stri
 const cellStyle = { ok: "bg-success-subtle text-success-subtle-foreground", expiring: "bg-warning-subtle text-warning-subtle-foreground", expired: "bg-critical-subtle text-critical-subtle-foreground", missing: "bg-critical-subtle text-critical-subtle-foreground", pending: "bg-neutral-subtle text-neutral-subtle-foreground" } as const;
 const cellLabel = { ok: "Valid", expiring: "Expiring", expired: "Expired", missing: "Missing", pending: "In progress" } as const;
 
-export function ComplianceMatrix({ gapsOnly, title }: { gapsOnly?: boolean; title?: string }) {
+export function ComplianceMatrix({ gapsOnly: forced, title }: { gapsOnly?: boolean; title?: string }) {
   const { data, error, loading } = useLoad<Matrix>(() => suite("compliance.matrix"), "matrix");
+  const [onlyGaps, setOnlyGaps] = React.useState(false);
+  const gapsOnly = forced || onlyGaps;
   const rows = (data?.rows ?? []).filter((row) => !gapsOnly || row.cells.some((cell) => cell.state !== "ok"));
   return (
     <Page title={title ?? "Compliance matrix"} sub="Every person against every requirement. Records show what has been entered and verified in Vardren. They do not certify anything.">
+      {!forced && <label className="flex w-fit items-center gap-2 text-sm"><input type="checkbox" checked={onlyGaps} onChange={(event) => setOnlyGaps(event.target.checked)} className="size-4" />Gaps and expiries only (for audit preparation)</label>}
       {error ? <EmptyState title="The matrix could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : !rows.length ? <EmptyState title={gapsOnly ? "No gaps found" : "No people to show"} body={gapsOnly ? "Everyone has a valid record for every requirement." : "Add employees to see their compliance status."} /> :
         <div className="overflow-x-auto rounded-xl border border-border bg-surface"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b border-border text-left text-xs text-fg-muted"><th className="p-3 font-medium">Employee</th>{data!.columns.map((column) => <th key={column} className="p-3 font-medium">{column}</th>)}</tr></thead>
           <tbody>{rows.map((row) => <tr key={row.employeeId} className="border-b border-border last:border-0"><td className="p-3"><div className="font-medium">{row.name}</div><div className="text-xs text-fg-muted">{row.number}{row.status === "onboarding" ? " · onboarding" : ""}</div></td>{row.cells.map((cell) => <td key={cell.key} className="p-2"><span title={cell.detail} className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium", cellStyle[cell.state])}>{cellLabel[cell.state]}{cell.detail && cell.state !== "ok" ? ` · ${cell.detail}` : ""}</span></td>)}</tr>)}</tbody></table></div>}

@@ -10,8 +10,8 @@ import { EmptyState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
 import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
-import { companyFromLocation } from "@/domain/tenant-address";
-import { entryNav, navGroups, orderedNav, sidebarAreas, sidebarNames } from "@/config/suite/apps";
+import { locate, placeAddress, workspaceEntryPaths, type Place } from "./location";
+import { destinationApps, destinationLabel, destinationOf, entryNav, foldedIntoLead, navGroups, orderedNav, overviewApps, overviewFolded, resolveNav, sidebarAreas } from "@/config/suite/apps";
 import type { App, AppId, NavItem } from "@/config/suite/types";
 import { requestCreate } from "./intent";
 import { suite, useLoad, type SuiteApps } from "./client";
@@ -26,25 +26,15 @@ import { navIdFor } from "./home";
 import { TodayView } from "./today-page";
 import { TheoBubble } from "./theo";
 import { iconFor } from "./icons";
+import { Applications } from "./applications";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
 export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
-type Place = { app: string | null; nav: string };
 type NavTo = (app: string | null, nav?: string) => void;
 
-/** The company's address for the current page, e.g. "/acme", so each application can have its own link. */
-function basePath() {
-  if (typeof window === "undefined") return null;
-  const slug = companyFromLocation(window.location.pathname, window.location.search);
-  return slug && window.location.pathname.split("/").filter(Boolean)[0] === slug ? `/${slug}` : null;
-}
-function readPlace(): Place {
-  if (typeof window === "undefined") return { app: null, nav: "" };
-  const base = basePath();
-  if (!base) return { app: null, nav: "" };
-  const parts = window.location.pathname.slice(base.length).split("/").filter(Boolean);
-  return { app: parts[0] ?? null, nav: parts[1] ?? "" };
-}
+/** Where the workspace is for the current page address: /company/<application>/<section>, or a company's own address. */
+function basePath() { return typeof window === "undefined" ? null : locate(window.location.pathname, window.location.search).base; }
+function readPlace(): Place { return typeof window === "undefined" ? { app: null, nav: "" } : locate(window.location.pathname, window.location.search).place; }
 
 export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; chrome: Chrome }) {
   const { data, error, loading, reload } = useLoad<SuiteApps>(() => suite("suite.apps"), "apps");
@@ -54,6 +44,9 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const [search, setSearch] = React.useState<{ open: boolean; q: string }>({ open: false, q: "" });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the current place from the URL after hydration and on back/forward
   React.useEffect(() => { setPlace(readPlace()); const onPop = () => setPlace(readPlace()); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, []);
+  // Signed in on /login, /prototype or /app: move to /company so every page has an address that can be bookmarked and refreshed.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the new address once after the move
+  React.useEffect(() => { if (workspaceEntryPaths.includes(window.location.pathname)) { window.history.replaceState(null, "", "/company"); setPlace(readPlace()); } }, []);
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearch({ open: true, q: "" }); } };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
@@ -62,10 +55,23 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const bootstrapped = React.useRef(false);
   React.useEffect(() => { if (data && !data.employee && !bootstrapped.current) { bootstrapped.current = true; suite("suite.bootstrap").then(reload).catch(() => undefined); } }, [data, reload]);
 
-  const go = React.useCallback<NavTo>((app, nav = "") => {
+  // Folded sections and shared overviews send people to the section that now holds them, whether they arrive by address or by a link in the app.
+  const appsRef = React.useRef<App[]>([]);
+  React.useEffect(() => { appsRef.current = data?.apps ?? []; }, [data]);
+  React.useEffect(() => {
+    if (!data || !place.app || !place.nav) return;
+    const resolved = resolveNav(data.apps, place.app, place.nav);
+    if (resolved.app === place.app && resolved.nav === place.nav) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- moves an address that has been folded into another section, once data says where it now lives
+    setPlace(resolved);
+    const base = basePath();
+    if (base) window.history.replaceState(null, "", placeAddress(base, resolved.app, resolved.nav));
+  }, [data, place]);
+  const go = React.useCallback<NavTo>((rawApp, rawNav = "") => {
+    const { app, nav } = rawApp && rawNav ? resolveNav(appsRef.current, rawApp, rawNav) : { app: rawApp, nav: rawNav };
     setPlace({ app, nav }); setSheet(""); setSearch((current) => ({ ...current, open: false }));
     const base = basePath();
-    if (base) window.history.pushState(null, "", app ? `${base}/${app}${nav ? `/${nav}` : ""}` : base);
+    if (base) window.history.pushState(null, "", placeAddress(base, app, nav));
   }, []);
 
   if (error) return <div className="grid h-full place-items-center p-6"><EmptyState title="The workspace could not be loaded" body={error} action={<Button onClick={reload}>Try again</Button>} /></div>;
@@ -83,7 +89,7 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <TopBar data={data} app={app} item={item} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} onSections={() => setSheet("sections")} onNew={startNew} />
           <div className="flex min-h-0 flex-1 gap-3">
-            {app && item && <SideRail app={app} item={item} go={go} />}
+            {app && item && <SideRail app={app} item={item} data={data} go={go} />}
             <main className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-28 md:soft-panel md:pb-0">
               {app && item ? <AppView key={`${app.id}/${item.id}/${newKey}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <TodayView data={data} go={go} />}
             </main>
@@ -92,7 +98,7 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
         {data.user.theo && <TheoBubble context={app ? `${sidebarLabel(app)}${item ? ` · ${item.label}` : ""}` : "Today"} />}
         <MobileBar data={data} app={app} go={go} onMenu={() => setSheet("menu")} onNew={() => setSheet("new")} />
         <MenuSheet open={sheet === "menu"} onOpenChange={(open) => setSheet(open ? "menu" : "")} data={data} go={go} />
-        <SectionsSheet open={sheet === "sections"} onOpenChange={(open) => setSheet(open ? "sections" : "")} app={app} item={item} go={go} />
+        <SectionsSheet open={sheet === "sections"} onOpenChange={(open) => setSheet(open ? "sections" : "")} app={app} item={item} data={data} go={go} />
         <NewSheet open={sheet === "new"} onOpenChange={(open) => setSheet(open ? "new" : "")} data={data} onNew={startNew} />
         <SuiteSearch open={search.open} initial={search.q} onOpenChange={(open) => setSearch((current) => ({ ...current, open }))} data={data} go={go} />
       </div>
@@ -100,7 +106,9 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   );
 }
 
-const sidebarLabel = (app: App) => sidebarNames[app.id as AppId] ?? app.name;
+const sidebarLabel = (app: App) => destinationLabel(app.id as AppId, app.name);
+/** True when this application is the one open, or shares a sidebar entry with it. */
+const inDestination = (entry: App, open: App | null) => !!open && (entry.id === open.id || !!destinationOf(entry.id)?.members.includes(open.id as AppId));
 const SIDEBAR_KEY = "vardren:sidebar";
 
 /** The sidebar: every application by name, grouped by job. It folds down to icons on smaller laptops, or when the person collapses it. */
@@ -129,12 +137,12 @@ function Sidebar({ data, app, go }: { data: SuiteApps; app: App | null; go: NavT
       <nav aria-label="Applications" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]">
         {row("home", "Today", Home, !app, () => go(null))}
         {sidebarAreas.map((area) => {
-          const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry);
+          const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry && !foldedIntoLead(entry.id, data.apps));
           if (!list.length) return null;
           return (
             <div key={area.id} role="group" aria-label={area.label ?? "Your work"} className={cn("mt-1 grid gap-px border-t border-border pt-1", expanded && area.label && "lg:border-t-0")}>
               {area.label && <p className={cn("hidden px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted", wide)}>{area.label}</p>}
-              {list.map((entry) => row(entry.id, sidebarLabel(entry), iconFor(entry.icon), entry.id === app?.id, () => go(entry.id, entryNav(entry))))}
+              {list.map((entry) => row(entry.id, sidebarLabel(entry), iconFor(entry.icon), inDestination(entry, app), () => go(entry.id, entryNav(entry))))}
             </div>
           );
         })}
@@ -144,17 +152,21 @@ function Sidebar({ data, app, go }: { data: SuiteApps; app: App | null; go: NavT
   );
 }
 
-/** An application's sections as a left rail, grouped under short headings. It replaces the strip of tabs with "More". */
-function SideRail({ app, item, go }: { app: App; item: NavItem; go: NavTo }) {
-  const groups = navGroups(app);
-  if (app.nav.length < 2) return null;
+/** Sections as a left rail, grouped under short headings. Applications that share a sidebar entry (for example Command and Patrols) share one rail, each under its own name. */
+function SideRail({ app, item, data, go }: { app: App; item: NavItem; data: SuiteApps; go: NavTo }) {
+  const members = destinationApps(app, data.apps);
+  if (members.reduce((sum, member) => sum + member.nav.length, 0) < 2) return null;
   return (
-    <nav aria-label={`${app.name} sections`} className="hidden w-52 shrink-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-surface-raised/70 px-2 py-3 md:flex">
-      {groups.map((group, index) => (
-        <div key={group.label ?? `start-${index}`} role="group" aria-label={group.label ?? "Overview"} className="grid gap-px">
-          {group.label && <p className="px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
-          {group.items.map((entry) => { const on = entry.id === item.id; return (
-            <button key={entry.id} type="button" onClick={() => go(app.id, entry.id)} aria-current={on ? "page" : undefined} className={cn("flex h-8 w-full items-center rounded-lg px-3 text-left text-sm transition-colors", on ? "bg-primary-subtle font-semibold text-primary-subtle-foreground" : "text-fg-secondary hover:bg-surface-hover hover:text-fg")}><span className="truncate">{entry.label}</span></button>); })}
+    <nav aria-label={`${sidebarLabel(app)} sections`} className="hidden w-52 shrink-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-surface-raised/70 px-2 py-3 md:flex">
+      {members.map((member, memberIndex) => (
+        <div key={member.id} className="grid gap-3">
+          {memberIndex > 0 && <p className="mt-1 border-t border-border px-3 pt-3 text-xs font-semibold text-fg">{member.name}</p>}
+          {navGroups(member).map((group) => ({ ...group, items: group.items.filter((entry) => !overviewFolded(member.id, entry, data.apps)) })).filter((group) => group.items.length).map((group, index) => (
+            <div key={group.label ?? `start-${index}`} role="group" aria-label={group.label ?? "Overview"} className="grid gap-px">
+              {group.label && <p className="px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
+              {group.items.map((entry) => { const on = member.id === app.id && entry.id === item.id; return (
+                <button key={entry.id} type="button" onClick={() => go(member.id, entry.id)} aria-current={on ? "page" : undefined} className={cn("flex h-8 w-full items-center rounded-lg px-3 text-left text-sm transition-colors", on ? "bg-primary-subtle font-semibold text-primary-subtle-foreground" : "text-fg-secondary hover:bg-surface-hover hover:text-fg")}><span className="truncate">{entry.label}</span></button>); })}
+            </div>))}
         </div>))}
     </nav>
   );
@@ -173,7 +185,7 @@ const quickActions: { label: string; app: string; target: string; intent: string
 /** The common "new" jobs this person can reach. The page itself still checks whether they may create there. */
 function quickFor(data: SuiteApps): Quick[] {
   return quickActions.flatMap((action) => {
-    const entry = data.apps.find((candidate) => candidate.id === action.app)?.nav.find((nav) => (nav.kind === "collection" && nav.collection === action.target && !nav.statuses) || (nav.kind === "view" && nav.view === action.target));
+    const entry = data.apps.find((candidate) => candidate.id === action.app)?.nav.find((nav) => !nav.hidden && ((nav.kind === "collection" && nav.collection === action.target && !nav.statuses) || (nav.kind === "view" && nav.view === action.target)));
     return entry ? [{ label: action.label, app: action.app, nav: entry.id, intent: action.intent, Icon: iconFor(action.icon) }] : [];
   });
 }
@@ -182,7 +194,7 @@ function TopBar({ data, app, item, chrome, onSearch, onSections, onNew }: { data
   const pwa = useInstall();
   const headerRef = useAppHeader<HTMLElement>();
   const quick = quickFor(data);
-  const sectionCount = app ? app.nav.length : 0;
+  const sectionCount = app ? destinationApps(app, data.apps).reduce((sum, member) => sum + member.nav.length, 0) : 0;
   return (
     <header ref={headerRef} className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-lg)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app ? sidebarLabel(app) : data.organization.name}</div></div>
@@ -232,7 +244,7 @@ function MenuSheet({ open, onOpenChange, data, go }: { open: boolean; onOpenChan
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent side="bottom" title="Menu" description={data.organization.name}>
         <div className="grid gap-4 overflow-y-auto p-4">
-          {sidebarAreas.map((area) => { const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry); if (!list.length) return null; return (
+          {sidebarAreas.map((area) => { const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry && !foldedIntoLead(entry.id, data.apps)); if (!list.length) return null; return (
             <section key={area.id} className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{area.label ?? "Your work"}</h3><div className="grid grid-cols-3 gap-2">{list.map(tile)}</div></section>); })}
           {admin && <section className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Administration</h3><div className="grid grid-cols-3 gap-2">{tile(admin)}</div></section>}
         </div>
@@ -242,15 +254,15 @@ function MenuSheet({ open, onOpenChange, data, go }: { open: boolean; onOpenChan
 }
 
 /** Phone list of an application's sections, in place of a strip of tabs that scrolls off the screen. */
-function SectionsSheet({ open, onOpenChange, app, item, go }: { open: boolean; onOpenChange: (open: boolean) => void; app: App | null; item: NavItem | null; go: NavTo }) {
+function SectionsSheet({ open, onOpenChange, app, item, data, go }: { open: boolean; onOpenChange: (open: boolean) => void; app: App | null; item: NavItem | null; data: SuiteApps; go: NavTo }) {
   if (!app) return null;
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent side="bottom" title={app.name} description="Choose a section">
-        <div className="grid gap-3 overflow-y-auto p-3">{navGroups(app).map((group, index) => (
-          <div key={group.label ?? `start-${index}`} className="grid gap-1">
-            {group.label && <p className="px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
-            <ul className="grid gap-1">{group.items.map((entry) => <li key={entry.id}><button type="button" onClick={() => go(app.id, entry.id)} aria-current={entry.id === item?.id ? "page" : undefined} className={cn("flex h-12 w-full items-center justify-between rounded-2xl px-4 text-left text-sm", entry.id === item?.id ? "bg-primary-subtle font-semibold text-fg" : "hover:bg-surface-hover")}>{entry.label}{entry.id === item?.id && <Check className="size-4 text-primary" />}</button></li>)}</ul>
+      <DrawerContent side="bottom" title={sidebarLabel(app)} description="Choose a section">
+        <div className="grid gap-3 overflow-y-auto p-3">{destinationApps(app, data.apps).flatMap((member, memberIndex) => navGroups(member).map((group, index) => ({ member, memberIndex, group, index }))).map(({ member, memberIndex, group, index }) => (
+          <div key={`${member.id}/${group.label ?? index}`} className="grid gap-1">
+            {(group.label || (memberIndex > 0 && index === 0)) && <p className="px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">{memberIndex > 0 ? `${member.name}${group.label ? ` · ${group.label}` : ""}` : group.label}</p>}
+            <ul className="grid gap-1">{group.items.map((entry) => { const on = member.id === app.id && entry.id === item?.id; return <li key={entry.id}><button type="button" onClick={() => go(member.id, entry.id)} aria-current={on ? "page" : undefined} className={cn("flex h-12 w-full items-center justify-between rounded-2xl px-4 text-left text-sm", on ? "bg-primary-subtle font-semibold text-fg" : "hover:bg-surface-hover")}>{entry.label}{on && <Check className="size-4 text-primary" />}</button></li>; })}</ul>
           </div>))}</div>
       </DrawerContent>
     </Drawer>
@@ -286,7 +298,7 @@ function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean;
     return () => { live = false; clearTimeout(timer); };
   }, [q, open]);
   const needle = q.trim().toLowerCase();
-  const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
+  const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => !nav.hidden && `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
   const open_ = (hit: Hit) => hit.kind === "Application" ? go(hit.id, (() => { const found = data.apps.find((entry) => entry.id === hit.id); return found ? entryNav(found) : undefined; })()) : hit.kind === "Employee" ? go("hr", "employees") : go(hit.app, navIdFor(data.apps, hit.app, hit.collection ?? ""));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -306,22 +318,23 @@ function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean;
 const collectionToNav = (app: App, collection: string, statuses?: string[]) => app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection && (!statuses || !entry.statuses || statuses.every((s) => entry.statuses!.includes(s)))) ?? app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection);
 
 function AppView({ app, item, data, renderLegacy, openMobile, go }: { app: App; item: NavItem; data: SuiteApps; renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; go: NavTo }) {
-  const inApp: Go = (target) => {
-    if (target.view) { const entry = app.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(app.id, entry.id); return; } }
-    if (target.collection) { const entry = collectionToNav(app, target.collection, target.statuses); if (entry) { go(app.id, entry.id); return; } }
+  const goFor = (home: App): Go => (target) => {
+    if (target.view) { const entry = home.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(home.id, entry.id); return; } }
+    if (target.collection) { const entry = collectionToNav(home, target.collection, target.statuses); if (entry) { go(home.id, entry.id); return; } }
     toast({ title: "That is in another application", description: "Open it from the home screen." });
   };
+  const inApp = goFor(app);
   switch (item.kind) {
     case "legacy": return <>{renderLegacy(item.section, item.tab)}</>;
     case "mobile": return <Page title={item.label} sub="This opens in the mobile workspace."><Button onClick={() => openMobile(item.screen)}>Open {item.label}</Button></Page>;
     case "collection": return <CollectionView collection={item.collection} statuses={item.statuses} title={item.label} />;
-    case "view": return <ViewSwitch app={app} view={item.view} title={item.label} renderLegacy={renderLegacy} inApp={inApp} />;
+    case "view": return <ViewSwitch app={app} view={item.view} title={item.label} renderLegacy={renderLegacy} inApp={inApp} overview={overviewApps(app.id, data.apps).flatMap((id) => data.apps.filter((entry) => entry.id === id)).map((entry) => ({ id: entry.id, go: goFor(entry) }))} />;
   }
 }
 
-function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view: string; title: string; renderLegacy: LegacyRenderer; inApp: Go }) {
+function ViewSwitch({ app, view, title, renderLegacy, inApp, overview }: { app: App; view: string; title: string; renderLegacy: LegacyRenderer; inApp: Go; overview: { id: string; go: Go }[] }) {
   switch (view) {
-    case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles app={app.id} go={inApp} title={`${app.name}`} sub={app.description} />;
+    case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles sources={overview.length ? overview : [{ id: app.id, go: inApp }]} title={overview.length > 1 ? destinationLabel(app.id, app.name) : app.name} sub={overview.length > 1 ? undefined : app.description} />;
     case "employees": return <Employees />;
     case "roster": return <Schedule go={inApp} />;
     case "open-shifts": return <OpenShifts />;
@@ -336,30 +349,12 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view:
     case "timesheets": return <Timesheets />;
     case "payroll-review": return <PayrollReview />;
     case "my-profile": return <MyProfile />;
-    case "reporting": return <Tiles app="hr" go={inApp} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
-    case "analytics-workforce": return <Tiles app="workforce" go={inApp} title="Workforce analytics" />;
-    case "analytics-hr": return <Tiles app="hr" go={inApp} title="HR analytics" />;
-    case "analytics-compliance": return <Tiles app="compliance" go={inApp} title="Compliance analytics" />;
+    case "reporting": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
+    case "analytics-workforce": return <Tiles sources={[{ id: "workforce", go: inApp }]} title="Workforce analytics" />;
+    case "analytics-hr": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR analytics" />;
+    case "analytics-compliance": return <Tiles sources={[{ id: "compliance", go: inApp }]} title="Compliance analytics" />;
     case "attendance-exceptions": return <CollectionView collection="attendance" statuses={["disputed", "clocked-in"]} title="Attendance exceptions" />;
     case "applications": return <Applications />;
     default: return <Page title={title}><EmptyState title="Not available" body="This section is not available." /></Page>;
   }
-}
-
-type CatalogueRow = { id: string; name: string; group: string; description: string; includedInPlan: boolean; switchedOff: boolean; available: boolean; locked: boolean };
-function Applications() {
-  const { data, error, loading, reload } = useLoad<CatalogueRow[]>(() => suite("suite.catalogue"), "catalogue");
-  const [busy, setBusy] = React.useState("");
-  const toggle = async (row: CatalogueRow) => {
-    setBusy(row.id);
-    try { await suite("suite.setApp", { app: row.id, enabled: row.switchedOff }); toast({ title: row.switchedOff ? `${row.name} switched on` : `${row.name} switched off`, description: "People will see the change the next time they open the workspace." }); reload(); }
-    catch (caught) { toast({ title: "Could not change that", description: caught instanceof Error ? caught.message : undefined, tone: "critical" }); } finally { setBusy(""); }
-  };
-  return (
-    <Page title="Applications" sub="Applications included in your plan can be switched on or off for the whole company. Switching one off hides it and blocks its data. Nothing is deleted.">
-      {error ? <EmptyState title="Applications could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> :
-        <div className="grid gap-2">{data?.map((row) => <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3"><div><div className="font-medium">{row.name}</div><div className="text-xs text-fg-secondary">{row.description}</div></div>
-          {!row.includedInPlan ? <span className="text-xs text-fg-muted">Not in your plan</span> : row.locked ? <span className="text-xs text-fg-muted">Always on</span> : <Button size="sm" variant={row.switchedOff ? "primary" : "secondary"} loading={busy === row.id} onClick={() => toggle(row)}>{row.switchedOff ? "Switch on" : "Switch off"}</Button>}</div>)}</div>}
-    </Page>
-  );
 }
