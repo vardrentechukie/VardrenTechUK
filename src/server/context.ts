@@ -10,6 +10,7 @@ import { roles, theoRoleIds, type RoleId } from "@/config/roles";
 import { readSettings } from "./settings";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { isSessionLocked } from "./secure-access";
+import { shouldTouchDevice } from "@/domain/device-seen";
 
 const defaults: Record<string, string[]> = {
   officer: ["ops.core", "security.ops", "safety"],
@@ -83,7 +84,7 @@ export async function context(headers: Headers, organizationId?: string) {
     }
     await local.run("INSERT INTO vardren_session_locks(session_id,user_id,locked_at) VALUES(?,?,?) ON CONFLICT(session_id) DO NOTHING",[session.session.id,user.id,now]);
   }
-  if(!device||headers.get("x-vardren-background")!=="1")await local.run("INSERT INTO vardren_devices(id,organization_id,user_id,label,seen_at) VALUES(?,?,?,?,?) ON CONFLICT(id,organization_id) DO UPDATE SET seen_at=EXCLUDED.seen_at",[session.session.id,organization.id,user.id,headers.get("user-agent")?.slice(0,300)??"Browser",now]);
+  if(shouldTouchDevice(device,now,headers.get("x-vardren-background")==="1"))await local.run("INSERT INTO vardren_devices(id,organization_id,user_id,label,seen_at) VALUES(?,?,?,?,?) ON CONFLICT(id,organization_id) DO UPDATE SET seen_at=EXCLUDED.seen_at",[session.session.id,organization.id,user.id,headers.get("user-agent")?.slice(0,300)??"Browser",now]);
   const officer: Officer = {
     id: user.id, name: profile.full_name || user.name, collarNumber: profile.collar_number ?? "",
     siaLicence: profile.sia_licence ?? "", organisationId: organization.id,
