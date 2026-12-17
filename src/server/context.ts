@@ -6,7 +6,7 @@ import type { Officer } from "@/domain/types";
 import { database } from "./database";
 import { scopedDatabase } from "./tenant-db";
 import { HttpError, provisionIdentity, requireLocalUser } from "./auth-session";
-import { roles, type RoleId } from "@/config/roles";
+import { roles, theoRoleIds, type RoleId } from "@/config/roles";
 import { readSettings } from "./settings";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { isSessionLocked } from "./secure-access";
@@ -56,6 +56,9 @@ export async function context(headers: Headers, organizationId?: string) {
   const roleId=(member.role_id??({admin:"org-admin",supervisor:"supervisor",controller:"control-operator",officer:"security-officer"}[member.role])) as RoleId;
   let capabilities=[...new Set([...(settings.roleCapabilities[roleId]??roles.find((role)=>role.id===roleId)?.caps??defaults[member.role]??[]),...member.capabilities])];
   if(member.role==="admin")capabilities=[...new Set([...capabilities,"admin","ops.core"])];
+  // Theo is limited to administrators, schedulers and payroll officers. This is derived on the server, so a saved role setting or a per-person grant cannot widen or remove it.
+  capabilities=capabilities.filter((cap)=>cap!=="ai.theo");
+  if(member.role==="admin"||theoRoleIds.includes(roleId))capabilities=[...capabilities,"ai.theo"];
   const qualified=member.qualifications;
   const firstAid=qualified.some((item)=>["First Aid at Work","FREC 3","FREC 4","Registered Paramedic","Registered Nurse"].includes(item));
   const clinical=qualified.some((item)=>["FREC 4","Registered Paramedic","Registered Nurse"].includes(item));

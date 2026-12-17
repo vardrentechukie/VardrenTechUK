@@ -1,4 +1,4 @@
-import type { App, AppGroup, AppId } from "./types";
+import type { App, AppGroup, AppId, NavItem } from "./types";
 
 const c = (id: string, label: string, collection: string, extra: { statuses?: readonly string[] } = {}) => ({ id, label, kind: "collection" as const, collection, ...extra });
 const l = (id: string, label: string, section: string, tab?: string, needs?: App["nav"][number]["needs"]) => ({ id, label, kind: "legacy" as const, section, tab, needs });
@@ -204,8 +204,44 @@ export const apps: App[] = [
 export const appById = (id: string) => apps.find((app) => app.id === id);
 export const isAppId = (value: string): value is AppId => apps.some((app) => app.id === value);
 
-/** How many sections an application shows as tabs. The rest sit under "More", so the most used jobs are always one click away. */
-export const primaryTabs = 6;
+type Layout = readonly (readonly [label: string | null, ids: readonly string[]])[];
+/**
+ * How each application's sections are grouped in its side rail. Overview (or the page people use most) comes first.
+ * Sections the person may not open simply drop out; a section not listed here still appears, under "More", so nothing is lost.
+ */
+const navLayouts: Partial<Record<AppId, Layout>> = {
+  operations: [[null, ["overview"]], ["Log", ["incidents", "occurrence", "notebook", "handover"]], ["Records", ["statements", "property"]], ["Care", ["medical", "safeguarding"]]],
+  command: [[null, ["overview"]], ["Live", ["board", "bookons", "dispatch"]], ["Safety", ["welfare", "lone-worker", "assistance", "escalations", "emergency", "major"]], ["Record", ["log", "briefings", "handover"]]],
+  intelligence: [[null, ["overview"]], ["Reports", ["reports", "briefings"]], ["People and vehicles", ["persons", "vehicles", "markers", "exclusions"]], ["Places and links", ["locations", "sightings", "associations"]]],
+  patrols: [[null, ["overview"]], ["Live", ["runs", "exceptions", "jobs"]], ["Set-up", ["routes", "schedules", "checkpoints"]], ["Records", ["keys", "inspections", "history"]]],
+  hr: [[null, ["overview"]], ["People", ["employees", "organisation"]], ["Time off", ["leave", "absence"]], ["Joining and leaving", ["onboarding", "offboarding"]], ["Employment", ["contracts", "performance", "benefits", "policies", "requests"]], ["Restricted", ["cases", "health"]], ["Insight", ["reporting"]]],
+  workforce: [["Plan", ["roster", "open", "coverage", "shifts", "templates", "availability"]], ["Time", ["today", "attendance", "exceptions", "working-time"]], ["Approvals", ["timesheets", "overtime", "swaps"]], ["Insight", ["overview", "costs"]]],
+  compliance: [[null, ["overview"]], ["Checks", ["matrix", "licences", "vetting", "rtw"]], ["Training", ["training", "qualifications", "courses", "learning", "competency"]], ["Sites", ["inductions"]], ["Audit", ["audit"]]],
+  recruitment: [[null, ["overview", "pipeline"]], ["Hiring", ["vacancies", "applicants", "interviews", "offers", "pool"]]],
+  workplace: [[null, ["home", "shifts"]], ["Time off", ["leave", "absence"]], ["Time and pay", ["timesheets", "attendance", "swaps", "payslips", "expenses"]], ["Records", ["training", "licences", "policies", "requests", "profile"]]],
+  payroll: [[null, ["overview"]], ["Run", ["periods", "review", "exports"]], ["Inputs", ["timesheets", "overtime", "expenses", "rates", "allowances", "deductions"]], ["Output", ["payslips", "costs"]]],
+  clients: [[null, ["overview"]], ["Clients", ["clients", "contacts", "contracts", "performance"]], ["Sites", ["sites", "instructions", "risk", "emergency"]]],
+  assets: [[null, ["overview", "register"]], ["Care", ["inspections", "maintenance"]]],
+  documents: [["Library", ["forms", "policies", "codes"]], ["Site documents", ["instructions", "risk", "emergency"]]],
+  analytics: [[null, ["overview"]], ["Areas", ["operations", "workforce", "hr", "compliance"]], ["Reports", ["saved"]]],
+  portal: [[null, ["overview"]], ["Clients", ["reports", "requests"]]],
+};
+
+export type NavGroup = { label: string | null; items: NavItem[] };
+/** An application's sections in the order and groups shown in the side rail. Only sections the person can open are passed in. */
+export function navGroups(app: Pick<App, "id" | "nav">): NavGroup[] {
+  const layout = navLayouts[app.id];
+  if (!layout) return [{ label: null, items: [...app.nav] }];
+  const placed = new Set<string>();
+  const groups: NavGroup[] = layout.map(([label, ids]) => ({ label, items: ids.flatMap((id) => { const item = app.nav.find((entry) => entry.id === id); if (!item || placed.has(id)) return []; placed.add(id); return [item]; }) }));
+  const rest = app.nav.filter((entry) => !placed.has(entry.id));
+  if (rest.length) groups.push({ label: "More", items: [...rest] });
+  return groups.filter((group) => group.items.length);
+}
+/** The section an application opens on. */
+export const entryNav = (app: Pick<App, "id" | "nav">) => navGroups(app)[0]?.items[0]?.id ?? app.nav[0]?.id;
+/** Sections in the order the side rail shows them. */
+export const orderedNav = (app: Pick<App, "id" | "nav">) => navGroups(app).flatMap((group) => group.items);
 
 /**
  * The sidebar, grouped by the job people are doing rather than by application.
@@ -221,4 +257,4 @@ export const sidebarAreas: { id: string; label: string | null; apps: AppId[] }[]
 ];
 
 /** Shorter names for the sidebar, where space is tight. The application keeps its full name on its own pages. */
-export const sidebarNames: Partial<Record<AppId, string>> = { workplace: "My work", communications: "Messages", command: "Control room", operations: "Incidents and records", patrols: "Patrols", hr: "People", compliance: "Compliance", clients: "Clients and sites", portal: "Client portal", documents: "Documents", admin: "Settings" };
+export const sidebarNames: Partial<Record<AppId, string>> = { workplace: "My work", communications: "Messages", command: "Control room", operations: "Incidents and records", patrols: "Patrols", hr: "People", compliance: "Compliance", clients: "Clients and sites", portal: "Client portal", documents: "Documents", analytics: "Reports", admin: "Settings" };

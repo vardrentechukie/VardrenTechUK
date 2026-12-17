@@ -28,7 +28,7 @@ export async function suite<T>(action: string, input: unknown = null, retried = 
 }
 
 export type EmployeeLite = { id: string; userId: string | null; number: string; firstName: string; lastName: string; preferredName: string | null; name: string; email: string | null; phone: string | null; jobTitle: string | null; department: string | null; employmentType: string; contractedHours: number | null; lineManagerId: string | null; siteIds: string[]; startDate: string | null; endDate: string | null; status: string; activatedAt: string | null };
-export type SuiteApps = { apps: App[]; employee: EmployeeLite | null; organization: { id: string; name: string; slug: string | null }; user: { id: string; name: string; role: string }; sites: { id: string; name: string }[] };
+export type SuiteApps = { apps: App[]; employee: EmployeeLite | null; organization: { id: string; name: string; slug: string | null }; user: { id: string; name: string; role: string; theo: boolean }; sites: { id: string; name: string }[] };
 export type Row = { id: string; reference: string; status: string; version: number; collection: string; title: string; data: Record<string, unknown>; employee_id: string | null; site_id: string | null; employeeName?: string | null; siteName?: string | null; created_at: string; updated_at: string; history?: { version: number; status: string; data: Record<string, unknown>; note: string | null; changed_at: string }[]; canWrite?: boolean };
 export type ListResult = { collection: string; rows: Row[]; canWrite: boolean; canCreate: boolean };
 

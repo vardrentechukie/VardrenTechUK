@@ -4,7 +4,7 @@ import { apps, appById } from "@/config/suite/apps";
 import { collections, collectionById } from "@/config/suite/collections";
 import type { Collection, Field } from "@/config/suite/types";
 import type { Capability } from "@/config/roles";
-import { can, audit, type Context } from "./context";
+import { can, audit, requireCapability, type Context } from "./context";
 import { HttpError } from "./auth-session";
 import { dbOf, type Db } from "./chat";
 import { workingTimeRules } from "./company-profile";
@@ -1059,7 +1059,16 @@ async function appsList(ctx: Context) {
       return true;
     }),
   })).filter((app) => app.nav.length > 0);
-  return { apps: visible, employee: me ? directory(me) : null, organization: { id: ctx.organization.id, name: ctx.organization.name, slug: (ctx.organization as { slug?: string }).slug ?? null }, user: { id: ctx.user.id, name: ctx.officer.name, role: ctx.officer.roleId }, sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })) };
+  return { apps: visible, employee: me ? directory(me) : null, organization: { id: ctx.organization.id, name: ctx.organization.name, slug: (ctx.organization as { slug?: string }).slug ?? null }, user: { id: ctx.user.id, name: ctx.officer.name, role: ctx.officer.roleId, theo: can(ctx, "ai.theo") }, sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })) };
+}
+
+/**
+ * Theo's availability for this person. Access is checked here on the server, not by hiding the bubble.
+ * Theo has no AI backend yet, so this reports that honestly; nothing here calls an AI provider.
+ */
+async function theoStatus(ctx: Context) {
+  requireCapability(ctx, "ai.theo");
+  return { enabled: false as const, reason: "Theo has not been switched on for your organisation yet." };
 }
 
 async function tasks(ctx: Context) {
@@ -1166,6 +1175,7 @@ async function setApp(ctx: Context, raw: unknown) {
 export async function suiteAction(ctx: Context, action: string, input: unknown): Promise<unknown> {
   switch (action) {
     case "suite.apps": return appsList(ctx);
+    case "theo.status": return theoStatus(ctx);
     case "suite.dashboard": return dashboard(ctx, input);
     case "suite.list": return list(ctx, input);
     case "suite.get": return get(ctx, input);
