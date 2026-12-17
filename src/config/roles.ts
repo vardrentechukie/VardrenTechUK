@@ -29,7 +29,8 @@ export type Capability =
   | "clients.read" | "clients.manage"
   | "assets.manage"
   | "patrols.manage"
-  | "documents.manage";
+  | "documents.manage"
+  | "ai.theo";          // use Theo, the AI colleague. Granted only to administrators, schedulers and payroll officers (theoRoleIds)
 
 export type Qualification = "SIA Security Guarding" | "SIA Door Supervision" | "SIA CCTV" | "First Aid at Work" | "FREC 3" | "FREC 4" | "Registered Paramedic" | "Registered Nurse" | "NEBOSH" | "None";
 
@@ -62,11 +63,13 @@ export const roles: Role[] = [
   { id: "intelligence-reviewer", name: "Intelligence Reviewer", caps: ["ops.core", "intel.read", "intel.write", "intel.approve", "records.persons", "reports"], qualifications: ["None"], surface: "portal" },
   { id: "investigator", name: "Investigator", caps: [...core, "ops.supervise", "intel.read", "intel.write", "records.persons", "evidence", "reports"], qualifications: ["None"], surface: "portal" },
   { id: "hr-manager", name: "HR Manager", caps: ["ops.core", "hr.directory", "hr.manage", "hr.cases", "hr.health", "hr.sensitive", "compliance.read", "compliance.manage", "recruitment", "workforce.read", "reports"], qualifications: ["None"], surface: "portal" },
-  { id: "scheduler", name: "Scheduler", caps: ["ops.core", "hr.directory", "workforce.read", "workforce.manage", "compliance.read", "clients.read", "reports"], qualifications: ["None"], surface: "portal" },
-  { id: "payroll-officer", name: "Payroll Officer", caps: ["ops.core", "hr.directory", "workforce.read", "payroll.manage", "hr.sensitive", "reports"], qualifications: ["None"], surface: "portal" },
+  { id: "scheduler", name: "Scheduler", caps: ["ops.core", "hr.directory", "workforce.read", "workforce.manage", "compliance.read", "clients.read", "reports", "ai.theo"], qualifications: ["None"], surface: "portal" },
+  { id: "payroll-officer", name: "Payroll Officer", caps: ["ops.core", "hr.directory", "workforce.read", "payroll.manage", "hr.sensitive", "reports", "ai.theo"], qualifications: ["None"], surface: "portal" },
   { id: "recruiter", name: "Recruiter", caps: ["ops.core", "hr.directory", "recruitment", "compliance.read", "reports"], qualifications: ["None"], surface: "portal" },
   { id: "compliance-officer", name: "Compliance Officer", caps: ["ops.core", "hr.directory", "compliance.read", "compliance.manage", "reports"], qualifications: ["None"], surface: "portal" },
-  { id: "org-admin", name: "Organisation Administrator", caps: ["ops.core", "admin", "reports", "ops.supervise", "hr.directory", "hr.manage", "workforce.read", "workforce.manage", "compliance.read", "compliance.manage", "recruitment", "payroll.manage", "clients.read", "clients.manage", "assets.manage", "patrols.manage", "documents.manage"], qualifications: ["None"], surface: "portal" },
+  { id: "org-admin", name: "Organisation Administrator", caps: ["ops.core", "admin", "reports", "ops.supervise", "hr.directory", "hr.manage", "workforce.read", "workforce.manage", "compliance.read", "compliance.manage", "recruitment", "payroll.manage", "clients.read", "clients.manage", "assets.manage", "patrols.manage", "documents.manage", "ai.theo"], qualifications: ["None"], surface: "portal" },
 ];
+/** Roles that may use Theo. The server also adds the capability for coarse administrators and re-checks it on every Theo request, whatever a saved role setting says. */
+export const theoRoleIds: readonly RoleId[] = ["org-admin", "scheduler", "payroll-officer"];
 export const roleById = (id: RoleId) => roles.find((r) => r.id === id)!;
 export const can = (role: Role, cap: Capability) => role.caps.includes(cap);

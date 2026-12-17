@@ -11,7 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
 import { companyFromLocation } from "@/domain/tenant-address";
-import { primaryTabs, sidebarAreas, sidebarNames } from "@/config/suite/apps";
+import { entryNav, navGroups, orderedNav, sidebarAreas, sidebarNames } from "@/config/suite/apps";
 import type { App, AppId, NavItem } from "@/config/suite/types";
 import { requestCreate } from "./intent";
 import { suite, useLoad, type SuiteApps } from "./client";
@@ -22,7 +22,9 @@ import { OpenShifts, Schedule, SitesAndCover } from "./schedule";
 import { TodayBoard } from "./today";
 import { MyCalendar } from "./calendar";
 import { useAppHeader } from "@/lib/use-app-header";
-import { HomeView, navIdFor } from "./home";
+import { navIdFor } from "./home";
+import { TodayView } from "./today-page";
+import { TheoBubble } from "./theo";
 import { iconFor } from "./icons";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
@@ -73,17 +75,21 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const app = data.apps.find((item) => item.id === place.app) ?? null;
   // "New" opens the right page and asks it to start its form. Re-opening the same page remounts it so the request is seen.
   const startNew = (quick: { app: string; nav: string; intent: string }) => { requestCreate(quick.intent); setNewKey((value) => value + 1); go(quick.app, quick.nav); };
-  const item = app ? app.nav.find((entry) => entry.id === place.nav) ?? app.nav[0] : null;
+  const item = app ? app.nav.find((entry) => entry.id === place.nav) ?? orderedNav(app)[0] : null;
   return (
     <DirectoryProvider home={data}>
       <div className="flex min-h-0 flex-1 gap-3 p-0 md:p-3">
         <Sidebar data={data} app={app} go={go} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <TopBar data={data} app={app} item={item} go={go} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} onSections={() => setSheet("sections")} onNew={startNew} />
-          <main className="min-h-0 flex-1 overflow-y-auto pb-28 md:soft-panel md:pb-0">
-            {app && item ? <AppView key={`${app.id}/${item.id}/${newKey}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <HomeView data={data} go={go} onSearch={(q) => setSearch({ open: true, q: q ?? "" })} />}
-          </main>
+          <TopBar data={data} app={app} item={item} chrome={chrome} onSearch={() => setSearch({ open: true, q: "" })} onSections={() => setSheet("sections")} onNew={startNew} />
+          <div className="flex min-h-0 flex-1 gap-3">
+            {app && item && <SideRail app={app} item={item} go={go} />}
+            <main className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-28 md:soft-panel md:pb-0">
+              {app && item ? <AppView key={`${app.id}/${item.id}/${newKey}`} app={app} item={item} data={data} renderLegacy={renderLegacy} openMobile={openMobile} go={go} /> : <TodayView data={data} go={go} />}
+            </main>
+          </div>
         </div>
+        {data.user.theo && <TheoBubble context={app ? `${sidebarLabel(app)}${item ? ` · ${item.label}` : ""}` : "Today"} />}
         <MobileBar data={data} app={app} go={go} onMenu={() => setSheet("menu")} onNew={() => setSheet("new")} />
         <MenuSheet open={sheet === "menu"} onOpenChange={(open) => setSheet(open ? "menu" : "")} data={data} go={go} />
         <SectionsSheet open={sheet === "sections"} onOpenChange={(open) => setSheet(open ? "sections" : "")} app={app} item={item} go={go} />
@@ -121,20 +127,36 @@ function Sidebar({ data, app, go }: { data: SuiteApps; app: App | null; go: NavT
       </div>
       {!expanded && <button type="button" onClick={toggle} aria-label="Expand the sidebar" className="mb-1 hidden h-8 w-full place-items-center rounded-full text-fg-muted hover:bg-surface-hover lg:grid"><PanelLeftOpen className="size-4" /></button>}
       <nav aria-label="Applications" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none]">
-        {row("home", "Home", Home, !app, () => go(null))}
+        {row("home", "Today", Home, !app, () => go(null))}
         {sidebarAreas.map((area) => {
           const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry);
           if (!list.length) return null;
           return (
             <div key={area.id} role="group" aria-label={area.label ?? "Your work"} className={cn("mt-1 grid gap-px border-t border-border pt-1", expanded && area.label && "lg:border-t-0")}>
               {area.label && <p className={cn("hidden px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted", wide)}>{area.label}</p>}
-              {list.map((entry) => row(entry.id, sidebarLabel(entry), iconFor(entry.icon), entry.id === app?.id, () => go(entry.id, entry.nav[0]?.id)))}
+              {list.map((entry) => row(entry.id, sidebarLabel(entry), iconFor(entry.icon), entry.id === app?.id, () => go(entry.id, entryNav(entry))))}
             </div>
           );
         })}
       </nav>
-      {admin && <div className="border-t border-border pt-2">{row("admin", sidebarLabel(admin), iconFor(admin.icon), app?.id === "admin", () => go("admin", admin.nav[0]?.id))}</div>}
+      {admin && <div className="border-t border-border pt-2">{row("admin", sidebarLabel(admin), iconFor(admin.icon), app?.id === "admin", () => go("admin", entryNav(admin)))}</div>}
     </aside>
+  );
+}
+
+/** An application's sections as a left rail, grouped under short headings. It replaces the strip of tabs with "More". */
+function SideRail({ app, item, go }: { app: App; item: NavItem; go: NavTo }) {
+  const groups = navGroups(app);
+  if (app.nav.length < 2) return null;
+  return (
+    <nav aria-label={`${app.name} sections`} className="hidden w-52 shrink-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-surface-raised/70 px-2 py-3 md:flex">
+      {groups.map((group, index) => (
+        <div key={group.label ?? `start-${index}`} role="group" aria-label={group.label ?? "Overview"} className="grid gap-px">
+          {group.label && <p className="px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
+          {group.items.map((entry) => { const on = entry.id === item.id; return (
+            <button key={entry.id} type="button" onClick={() => go(app.id, entry.id)} aria-current={on ? "page" : undefined} className={cn("flex h-8 w-full items-center rounded-lg px-3 text-left text-sm transition-colors", on ? "bg-primary-subtle font-semibold text-primary-subtle-foreground" : "text-fg-secondary hover:bg-surface-hover hover:text-fg")}><span className="truncate">{entry.label}</span></button>); })}
+        </div>))}
+    </nav>
   );
 }
 
@@ -156,24 +178,15 @@ function quickFor(data: SuiteApps): Quick[] {
   });
 }
 
-function TopBar({ data, app, item, go, chrome, onSearch, onSections, onNew }: { data: SuiteApps; app: App | null; item: NavItem | null; go: NavTo; chrome: Chrome; onSearch: () => void; onSections: () => void; onNew: (quick: Quick) => void }) {
+function TopBar({ data, app, item, chrome, onSearch, onSections, onNew }: { data: SuiteApps; app: App | null; item: NavItem | null; chrome: Chrome; onSearch: () => void; onSections: () => void; onNew: (quick: Quick) => void }) {
   const pwa = useInstall();
   const headerRef = useAppHeader<HTMLElement>();
   const quick = quickFor(data);
-  const tabs: { id: string; label: string; on: boolean; run: () => void }[] = app
-    ? app.nav.map((entry) => ({ id: entry.id, label: entry.label, on: item?.id === entry.id, run: () => go(app.id, entry.id) }))
-    : [{ id: "home", label: "Dashboard", on: true, run: () => go(null) }, ...(data.apps.some((entry) => entry.id === "hr") ? [{ id: "employees", label: "Employees", on: false, run: () => go("hr", "employees") }] : []), ...(data.apps.some((entry) => entry.id === "analytics") ? [{ id: "reports", label: "Reports", on: false, run: () => go("analytics", "overview") }] : [])];
-  const shown = tabs.slice(0, primaryTabs);
-  const more = tabs.slice(primaryTabs);
-  const moreOn = more.find((tab) => tab.on);
+  const sectionCount = app ? app.nav.length : 0;
   return (
-    <header ref={headerRef} className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-2xl)]">
+    <header ref={headerRef} className="soft-panel relative flex min-h-14 flex-wrap items-center gap-2 rounded-none px-3 py-2 max-md:rounded-b-[28px] max-md:bg-deep-navy! max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] max-md:text-white max-md:shadow-overlay max-md:border-0 md:rounded-[var(--radius-lg)]">
       <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold">{app ? sidebarLabel(app) : data.organization.name}</div></div>
-      <nav aria-label={app ? `${app.name} sections` : "Main"} className="hidden min-w-0 flex-1 items-center gap-1.5 md:flex">
-        {shown.map((tab) => <button key={tab.id} type="button" onClick={tab.run} aria-current={tab.on ? "page" : undefined} className={cn("h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm transition-all", tab.on ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{tab.label}</button>)}
-        {more.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-current={moreOn ? "page" : undefined} className={cn("flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-sm transition-all", moreOn ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-secondary hover:bg-surface-hover")}>{moreOn?.label ?? "More"}<ChevronDown className="size-4" /></button></DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-[70dvh] overflow-y-auto">{more.map((tab) => <DropdownMenuItem key={tab.id} onSelect={tab.run} className={cn(tab.on && "font-semibold")}>{tab.label}{tab.on && <Check className="ml-auto" />}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}
-      </nav>
+      <div className="hidden min-w-0 flex-1 items-baseline gap-2 md:flex"><h1 className="truncate text-base font-semibold">{app ? sidebarLabel(app) : "Today"}</h1>{app && item && sectionCount > 1 && <span className="truncate text-sm text-fg-muted">/ {item.label}</span>}</div>
       <div className="ml-auto flex items-center gap-1.5">
         {quick.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="hidden h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs hover:opacity-90 md:flex"><Plus className="size-4" />New</button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">{quick.map((entry) => <DropdownMenuItem key={entry.label} onSelect={() => onNew(entry)}><entry.Icon />{entry.label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}
@@ -190,7 +203,7 @@ function TopBar({ data, app, item, go, chrome, onSearch, onSections, onNew }: { 
             <DropdownMenuItem onSelect={chrome.onSignOut}>Sign out</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>
       </div>
-      {app && tabs.length > 1 && <button type="button" onClick={onSections} aria-label={`${app.name} sections`} className="order-last flex h-10 basis-full items-center justify-between rounded-full bg-white/10 px-4 text-sm font-medium md:hidden"><span className="truncate">{item?.label ?? "Sections"}</span><span className="flex items-center gap-1 text-xs text-white/70">{tabs.length} sections<ChevronDown className="size-4" /></span></button>}
+      {app && sectionCount > 1 && <button type="button" onClick={onSections} aria-label={`${app.name} sections`} className="order-last flex h-10 basis-full items-center justify-between rounded-full bg-white/10 px-4 text-sm font-medium md:hidden"><span className="truncate">{item?.label ?? "Sections"}</span><span className="flex items-center gap-1 text-xs text-white/70">{sectionCount} sections<ChevronDown className="size-4" /></span></button>}
     </header>
   );
 }
@@ -202,10 +215,10 @@ function MobileBar({ data, app, go, onMenu, onNew }: { data: SuiteApps; app: App
   const tab = (label: string, Icon: React.ElementType, on: boolean, run: () => void) => <button key={label} type="button" onClick={run} aria-current={on ? "page" : undefined} className={cn("relative flex h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors", on ? "text-primary" : "text-fg-muted")}><Icon className="size-[22px]" strokeWidth={on ? 2.2 : 1.6} />{label}{on && <span aria-hidden className="absolute bottom-1 h-1 w-5 rounded-full bg-primary" />}</button>;
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex items-end rounded-t-[28px] bg-surface-raised px-2 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-8px_28px_-12px_rgb(60_72_120_/_0.35)] md:hidden">
-      {tab("Home", Home, !app, () => go(null))}
-      {workplace ? tab("My work", Briefcase, app?.id === "workplace", () => go("workplace", workplace.nav[0]?.id)) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
+      {tab("Today", Home, !app, () => go(null))}
+      {workplace ? tab("My work", Briefcase, app?.id === "workplace", () => go("workplace", entryNav(workplace))) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
       <div className="grid flex-1 place-items-center"><button type="button" onClick={onNew} aria-label="New" className="-mt-7 mb-1 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-overlay ring-4 ring-surface-raised active:scale-95"><Plus className="size-6" /></button></div>
-      {messages ? tab("Messages", MessagesSquare, app?.id === "communications", () => go("communications", messages.nav[0]?.id)) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
+      {messages ? tab("Messages", MessagesSquare, app?.id === "communications", () => go("communications", entryNav(messages))) : tab("Search", Search, false, () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })))}
       {tab("Menu", Menu, !!app && app.id !== "workplace" && app.id !== "communications", onMenu)}
     </nav>
   );
@@ -213,7 +226,7 @@ function MobileBar({ data, app, go, onMenu, onNew }: { data: SuiteApps; app: App
 
 /** Phone menu: every area the person can open, grouped the same way as the desktop sidebar. */
 function MenuSheet({ open, onOpenChange, data, go }: { open: boolean; onOpenChange: (open: boolean) => void; data: SuiteApps; go: NavTo }) {
-  const tile = (entry: App) => { const Icon = iconFor(entry.icon); return <button key={entry.id} type="button" onClick={() => go(entry.id, entry.nav[0]?.id)} className="soft-card grid justify-items-center gap-1 p-3 text-center"><span className="grid size-10 place-items-center rounded-2xl bg-primary-subtle text-primary"><Icon className="size-5" /></span><span className="text-xs font-medium leading-tight">{sidebarLabel(entry)}</span></button>; };
+  const tile = (entry: App) => { const Icon = iconFor(entry.icon); return <button key={entry.id} type="button" onClick={() => go(entry.id, entryNav(entry))} className="soft-card grid justify-items-center gap-1 p-3 text-center"><span className="grid size-10 place-items-center rounded-2xl bg-primary-subtle text-primary"><Icon className="size-5" /></span><span className="text-xs font-medium leading-tight">{sidebarLabel(entry)}</span></button>; };
   const admin = data.apps.find((entry) => entry.id === "admin");
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -234,7 +247,11 @@ function SectionsSheet({ open, onOpenChange, app, item, go }: { open: boolean; o
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent side="bottom" title={app.name} description="Choose a section">
-        <ul className="grid gap-1 overflow-y-auto p-3">{app.nav.map((entry) => <li key={entry.id}><button type="button" onClick={() => go(app.id, entry.id)} aria-current={entry.id === item?.id ? "page" : undefined} className={cn("flex h-12 w-full items-center justify-between rounded-2xl px-4 text-left text-sm", entry.id === item?.id ? "bg-primary-subtle font-semibold text-fg" : "hover:bg-surface-hover")}>{entry.label}{entry.id === item?.id && <Check className="size-4 text-primary" />}</button></li>)}</ul>
+        <div className="grid gap-3 overflow-y-auto p-3">{navGroups(app).map((group, index) => (
+          <div key={group.label ?? `start-${index}`} className="grid gap-1">
+            {group.label && <p className="px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
+            <ul className="grid gap-1">{group.items.map((entry) => <li key={entry.id}><button type="button" onClick={() => go(app.id, entry.id)} aria-current={entry.id === item?.id ? "page" : undefined} className={cn("flex h-12 w-full items-center justify-between rounded-2xl px-4 text-left text-sm", entry.id === item?.id ? "bg-primary-subtle font-semibold text-fg" : "hover:bg-surface-hover")}>{entry.label}{entry.id === item?.id && <Check className="size-4 text-primary" />}</button></li>)}</ul>
+          </div>))}</div>
       </DrawerContent>
     </Drawer>
   );
@@ -270,7 +287,7 @@ function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean;
   }, [q, open]);
   const needle = q.trim().toLowerCase();
   const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
-  const open_ = (hit: Hit) => hit.kind === "Application" ? go(hit.id, data.apps.find((entry) => entry.id === hit.id)?.nav[0]?.id) : hit.kind === "Employee" ? go("hr", "employees") : go(hit.app, navIdFor(data.apps, hit.app, hit.collection ?? ""));
+  const open_ = (hit: Hit) => hit.kind === "Application" ? go(hit.id, (() => { const found = data.apps.find((entry) => entry.id === hit.id); return found ? entryNav(found) : undefined; })()) : hit.kind === "Employee" ? go("hr", "employees") : go(hit.app, navIdFor(data.apps, hit.app, hit.collection ?? ""));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl" aria-describedby={undefined}>
