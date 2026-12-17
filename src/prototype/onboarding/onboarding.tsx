@@ -191,7 +191,7 @@ export function Onboarding({ api, onDone, onLater }: { api: OnboardingApi; onDon
               {step === "sites" && <SitesStep profile={profile} patch={patch} e={e} clear={clear} />}
               {step === "operations" && <OperationsStep profile={profile} patch={patch} e={e} clear={clear} />}
               {step === "modules" && <ModulesStep profile={profile} patch={patch} e={e} clear={clear} apps={snap.apps} recommended={snap.recommended} />}
-              {step === "team" && <TeamStep profile={profile} patch={patch} e={e} clear={clear} twoFactor={snap.user.twoFactorEnabled} />}
+              {step === "team" && <TeamStep profile={profile} patch={patch} e={e} clear={clear} />}
               {step === "review" && <ReviewStep profile={profile} snap={snap} options={options} goTo={goTo} />}
             </form>
           </div>
@@ -524,7 +524,7 @@ function ModulesStep({ profile, patch, e, clear, apps, recommended }: StepProps 
   </>;
 }
 
-function TeamStep({ profile, patch, e, clear, twoFactor }: StepProps & { twoFactor: boolean }) {
+function TeamStep({ profile, patch, e, clear }: StepProps) {
   const t = profile.team;
   const sites = profile.sites.sites;
   return <>
@@ -544,9 +544,7 @@ function TeamStep({ profile, patch, e, clear, twoFactor }: StepProps & { twoFact
       <Button type="button" variant="secondary" onClick={() => patch((draft) => { draft.team.invites.push({ email: "", roleId: draft.team.invites.length ? "security-officer" : "ops-manager", siteCodes: [] }); })}><Mail aria-hidden /> Add person</Button>
     </Section>
     <Section title="Sign-in security">
-      {!twoFactor && <Notice tone="warning" title="Your account has no authenticator yet">Turn on two-factor in Account security first, then you can require it for everyone.</Notice>}
-      <Toggle id={idOf("team.requireMfa")} label="Require two-factor for everyone" body="Strongly recommended. People set up an authenticator app at their first sign-in." checked={t.requireMfa} disabled={!twoFactor} onChange={(value) => { patch((draft) => { draft.team.requireMfa = value; }); clear("team.requireMfa"); }} />
-      {e("team.requireMfa") && <p role="alert" className="text-xs text-critical-text">{e("team.requireMfa")}</p>}
+      <Notice tone="info" title="Two-factor sign-in is required for everyone">Each person sets up an authenticator app the first time they sign in. This is not optional.</Notice>
       <Select k="team.sessionHours" label="Sign people out after" required value={String(t.sessionHours)} e={e} options={[1, 2, 4, 8].map((hours) => ({ value: String(hours), label: `${hours} hour${hours > 1 ? "s" : ""}` }))} onChange={(value) => patch((draft) => { draft.team.sessionHours = Number(value); })} />
     </Section>
   </>;

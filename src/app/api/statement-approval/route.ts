@@ -3,6 +3,9 @@ import { z } from "zod";
 import { database } from "@/server/database";
 import { verifySameOrigin, HttpError } from "@/server/auth-session";
 import { readLimitedBody } from "@/server/http";
+import { getLocalAuth } from "@/lib/local-auth/server";
+import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
+import { countAttempt } from "@/server/rate-limit";
 
 const requestSchema = z.object({
   action:z.enum(["view","respond"]),token:z.string().regex(/^[a-f0-9]{64}$/),
@@ -10,11 +13,19 @@ const requestSchema = z.object({
   signature:z.string().max(300000).optional(),reason:z.string().max(4000).optional(),
 });
 
+const STATEMENT_LINK_LIMIT_PER_HOUR = 60;
+const STATEMENT_IP_LIMIT_PER_HOUR = 300;
+
 export async function POST(request: Request) {
   try {
     verifySameOrigin(request);
     const body=requestSchema.parse(JSON.parse(new TextDecoder().decode(await readLimitedBody(request,400000))));
     const tokenHash=createHash("sha256").update(body.token).digest("hex");
+    // Per link, so one visitor cannot lock others out; per address as well when the proxy gives a trustworthy one.
+    const { database: limits } = await getLocalAuth();
+    const ip = clientIpForRateLimit(request.headers);
+    if (await countAttempt(limits, "statement-approval:" + tokenHash.slice(0, 16), 3_600_000) > STATEMENT_LINK_LIMIT_PER_HOUR
+      || (ip !== "unknown" && await countAttempt(limits, "statement-approval-ip:" + createHash("sha256").update(ip).digest("hex").slice(0, 24), 3_600_000) > STATEMENT_IP_LIMIT_PER_HOUR)) throw new HttpError(429, "Too many attempts. Try again later.");
     const db=database();
     const {data:approval,error}=await db.from("statement_approvals").select("snapshot,snapshot_hash,expires_at,status,responded_at").eq("token_hash",tokenHash).maybeSingle();
     if (error || !approval || approval.status==="revoked" || Date.parse(approval.expires_at)<=Date.now()) throw new HttpError(404,"This link is expired or unavailable. Ask the officer for a new link.");

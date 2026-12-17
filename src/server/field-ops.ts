@@ -4,7 +4,7 @@ import { can, type Context } from "./context";
 import { HttpError } from "./auth-session";
 import { dbOf, type Db } from "./chat";
 import { entitledApps, insertRecord, loadRow, myEmployee, patchRecord, recordPayload, type EmployeeRow, type RecordRow } from "./suite";
-import { notifyLeads } from "./notifications";
+import { deliverLeads, notifyLeads } from "./notifications";
 import { bookOnShift, dutyAction } from "./duty";
 import { clockOutProblem, summariseAttendance } from "@/domain/attendance";
 import { finishOutcome, matchScan, routeCheckpoints, scanLine, type Checkpoint, type Scan } from "@/domain/patrol";
@@ -254,24 +254,73 @@ async function safetyCheckIn(ctx: Context) {
   return recordPayload(next);
 }
 
-/** Moves every expired lone-worker timer to overdue and alerts control. Called by the officer's own device and by the scheduled sweep. */
+/** Delivery of an overdue alert is retried with a growing delay, then recorded as failed so control can see it. */
+export const ALERT_MAX_ATTEMPTS = 10;
+export const alertRetryDelayMs = (attempts: number) => Math.min(2 ** Math.max(0, attempts - 1), 15) * 60_000;
+
+/**
+ * Tries to tell control about one overdue timer and records the outcome on the timer itself, so a failure is never lost:
+ * a failed or empty delivery stays pending and is retried by the next sweep, and after ALERT_MAX_ATTEMPTS it is marked failed
+ * and written to the audit trail. Returns true when control was notified.
+ */
+async function deliverOverdueAlert(db: unknown, row: RecordRow): Promise<boolean> {
+  const loose = db as Db;
+  const attempts = Number(row.data.alertAttempts ?? 0) + 1;
+  let failure: string | null = null;
+  try {
+    const sent = await deliverLeads(db, row.organization_id, { title: "Lone worker check-in overdue", reference: row.reference, urgent: true });
+    if (!sent) failure = "No controller, supervisor or administrator could be alerted.";
+  } catch (error) { failure = error instanceof Error ? error.message : "Unknown error"; }
+  const at = nowIso();
+  const exhausted = failure !== null && attempts >= ALERT_MAX_ATTEMPTS;
+  const data = failure === null
+    ? { ...row.data, alertPending: false, alertAttempts: attempts, alertDeliveredAt: at, alertError: undefined, alertRetryAt: undefined }
+    : { ...row.data, alertPending: !exhausted, alertAttempts: attempts, alertError: failure, alertRetryAt: new Date(Date.now() + alertRetryDelayMs(attempts)).toISOString(), ...(exhausted ? { alertFailedAt: at } : {}) };
+  const { data: saved } = await loose.from("suite_records").update({ data, version: row.version + 1, updated_at: at }).eq("organization_id", row.organization_id).eq("id", row.id).eq("version", row.version).select("id").maybeSingle();
+  if (saved) {
+    await loose.from("suite_record_history").insert({ organization_id: row.organization_id, record_id: row.id, version: row.version + 1, status: row.status, data, changed_by: null, note: failure === null ? `Control alerted (attempt ${attempts})` : `Control could not be alerted (attempt ${attempts}): ${failure}` });
+  }
+  if (failure !== null) {
+    console.error(`Lone-worker alert ${row.reference} not delivered (attempt ${attempts}): ${failure}`);
+    if (exhausted) await loose.from("audit_events").insert({ organization_id: row.organization_id, actor_id: null, action: "Lone worker alert could not be delivered", record_type: "suite:lone-worker", record_id: row.reference });
+  }
+  return failure === null;
+}
+
+/**
+ * Moves every expired lone-worker timer to overdue, then alerts control. Delivery is tracked on the timer: alerts that failed on an
+ * earlier sweep are retried here, so a push outage or a restart cannot lose one. Called by the officer's own device and by the scheduled sweep.
+ * Returns how many alerts were delivered during this call.
+ */
 export async function sweepLoneWorkers(db: unknown, organizationId?: string) {
   const loose = db as Db;
   let query = loose.from("suite_records").select("*").eq("collection", "lone-worker").eq("status", "active").lte("data->>dueAt", nowIso()).limit(200);
   if (organizationId) query = query.eq("organization_id", organizationId);
   const { data, error } = await query;
   // Supabase's message (for example "Invalid API key" or "permission denied") is safe to log and says what to fix.
-  if (error) throw new Error(`Lone-worker timers could not be checked: ${error.message ?? "unknown database error"}${/api key|jwt|permission denied|row-level/i.test(error.message ?? "") ? ". Check SUPABASE_SERVICE_ROLE_KEY is the secret (service_role) key, not the publishable key." : ""}`);
-  let alerted = 0;
+  if (error) throw new Error(`Lone-worker timers could not be checked: ${error.message ?? "unknown database error"}${/api key|jwt|permission denied|row-level/i.test(error.message ?? "") ? ". Check SUPABASE_SERVICE_ROLE_KEY is the secret" : ""}`);
+  const toDeliver: RecordRow[] = [];
   for (const row of (data ?? []) as RecordRow[]) {
     const at = nowIso();
-    const { data: moved } = await loose.from("suite_records").update({ status: "overdue", data: { ...row.data, alertedAt: at }, version: row.version + 1, updated_at: at }).eq("organization_id", row.organization_id).eq("id", row.id).eq("version", row.version).select("*").maybeSingle();
+    const claimed = { ...row.data, alertedAt: at, alertPending: true, alertAttempts: 0 };
+    const { data: moved } = await loose.from("suite_records").update({ status: "overdue", data: claimed, version: row.version + 1, updated_at: at }).eq("organization_id", row.organization_id).eq("id", row.id).eq("version", row.version).select("*").maybeSingle();
     if (!moved) continue; // someone checked in or another sweep got there first
-    await loose.from("suite_record_history").insert({ organization_id: row.organization_id, record_id: row.id, version: row.version + 1, status: "overdue", data: { ...row.data, alertedAt: at }, changed_by: null, note: "Check-in overdue: control alerted" });
+    await loose.from("suite_record_history").insert({ organization_id: row.organization_id, record_id: row.id, version: row.version + 1, status: "overdue", data: claimed, changed_by: null, note: "Check-in overdue: alert queued for control" });
     await loose.from("audit_events").insert({ organization_id: row.organization_id, actor_id: null, action: "Lone worker check overdue", record_type: "suite:lone-worker", record_id: row.reference });
-    await notifyLeads(db, row.organization_id, { title: "Lone worker check-in overdue", reference: row.reference, urgent: true });
-    alerted += 1;
+    toDeliver.push(moved as RecordRow);
   }
+  // Alerts that could not be delivered earlier. Only timers queued by this code carry alertPending, so older overdue timers are not re-alerted.
+  let retryQuery = loose.from("suite_records").select("*").eq("collection", "lone-worker").eq("status", "overdue").eq("data->>alertPending", "true").limit(200);
+  if (organizationId) retryQuery = retryQuery.eq("organization_id", organizationId);
+  const { data: pending, error: pendingError } = await retryQuery;
+  if (pendingError) console.error("Pending lone-worker alerts could not be loaded:", pendingError.message ?? "unknown database error");
+  for (const row of (pending ?? []) as RecordRow[]) {
+    const retryAt = Date.parse(String(row.data.alertRetryAt ?? ""));
+    if (Number.isFinite(retryAt) && retryAt > Date.now()) continue;
+    if (!toDeliver.some((item) => item.id === row.id)) toDeliver.push(row);
+  }
+  let alerted = 0;
+  for (const row of toDeliver) if (await deliverOverdueAlert(db, row)) alerted += 1;
   return alerted;
 }
 
