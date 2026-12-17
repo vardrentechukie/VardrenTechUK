@@ -22,8 +22,7 @@ export async function notifyOrganization(...args:Parameters<typeof deliver>){try
  * Used for officer safety events (overdue lone-worker timers, requests for a colleague). Works with or without a signed-in context.
  * The notification never carries record content: it names the event and the record reference.
  */
-export async function notifyLeads(db:unknown,organizationId:string,input:{title:string;reference:string;urgent:boolean;exceptUserId?:string}){
- try{
+export async function deliverLeads(db:unknown,organizationId:string,input:{title:string;reference:string;urgent:boolean;exceptUserId?:string}){
   const loose=db as {from(table:string):any};// eslint-disable-line @typescript-eslint/no-explicit-any
   const {data,error}=await loose.from("organization_members").select("user_id,role").eq("organization_id",organizationId).eq("disabled",false);
   if(error)throw new Error("Could not load notification recipients.");
@@ -34,5 +33,10 @@ export async function notifyLeads(db:unknown,organizationId:string,input:{title:
   if(writeError)throw new Error("Could not save in-app notifications.");
   await sendPush(db,organizationId,ids,input.title,input.urgent);
   return ids.length;
- }catch(error){console.error("Lead notification failed",error instanceof Error?error.message:"Unknown error");return 0;}
+}
+
+/** Best effort: failures are logged and return 0. Safety alerts must use deliverLeads and handle the failure themselves. */
+export async function notifyLeads(db:unknown,organizationId:string,input:{title:string;reference:string;urgent:boolean;exceptUserId?:string}){
+  try{return await deliverLeads(db,organizationId,input);}
+  catch(error){console.error("Lead notification failed",error instanceof Error?error.message:"Unknown error");return 0;}
 }

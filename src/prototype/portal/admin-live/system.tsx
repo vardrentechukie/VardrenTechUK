@@ -55,7 +55,7 @@ export function SecuritySettings(){
   const {snapshot,update}=useAdministration(),security=snapshot.settings.security;
   return <div className="grid gap-4 xl:grid-cols-2">
     <Card title="Organisation session policy">
-      <label className="flex items-center justify-between gap-3 text-sm">Require authenticator verification for all members<Switch checked={security.requireMfa} onCheckedChange={(enabled)=>update((value)=>({...value,security:{...value.security,requireMfa:enabled}}))}/></label>
+      <p className="text-sm">Authenticator verification is required for everyone in every company. It cannot be switched off.</p>
       <Field label="Maximum session lifetime (hours)" hint="1–8 hours"><Input type="number" min={1} max={8} value={security.sessionHours} onChange={(event)=>update((value)=>({...value,security:{...value.security,sessionHours:Number(event.target.value)}}))}/></Field>
       <Field label="Idle timeout (minutes)" hint="5–480 minutes"><Input type="number" min={5} max={480} value={security.idleMinutes} onChange={(event)=>update((value)=>({...value,security:{...value.security,idleMinutes:Number(event.target.value)}}))}/></Field>
       <p className="text-xs text-fg-muted">Enable your own authenticator before making it mandatory. Password hashing, 12-character minimums, secure cookies, origin checks and encrypted offline storage remain enforced.</p>

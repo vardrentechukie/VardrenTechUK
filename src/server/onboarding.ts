@@ -121,7 +121,7 @@ async function updateSettings(ctx: Context, profile: OnboardingProfile) {
     ...current.settings,
     environment: environmentFor(profile) as typeof current.settings.environment,
     disabledApps: [...kept, ...apps.map((app) => app.id).filter((id) => !chosen.has(id)).map((id) => `app:${id}`)],
-    security: { ...current.settings.security, requireMfa: profile.team.requireMfa && Boolean(ctx.user.twoFactorEnabled), sessionHours: profile.team.sessionHours },
+    security: { ...current.settings.security, requireMfa: true, sessionHours: profile.team.sessionHours },
   };
   const db = dbOf(ctx);
   const payload = { settings: settings as unknown as Json, revision: current.revision + 1, updated_by: ctx.user.id, updated_at: new Date().toISOString() };
