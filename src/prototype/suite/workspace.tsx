@@ -11,7 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
 import { locate, placeAddress, workspaceEntryPaths, type Place } from "./location";
-import { destinationApps, destinationLabel, destinationOf, entryNav, foldedIntoLead, navGroups, orderedNav, sidebarAreas } from "@/config/suite/apps";
+import { destinationApps, destinationLabel, destinationOf, entryNav, foldedIntoLead, navGroups, orderedNav, overviewApps, overviewFolded, resolveNav, sidebarAreas } from "@/config/suite/apps";
 import type { App, AppId, NavItem } from "@/config/suite/types";
 import { requestCreate } from "./intent";
 import { suite, useLoad, type SuiteApps } from "./client";
@@ -26,6 +26,7 @@ import { navIdFor } from "./home";
 import { TodayView } from "./today-page";
 import { TheoBubble } from "./theo";
 import { iconFor } from "./icons";
+import { Applications } from "./applications";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
 export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
@@ -54,7 +55,20 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const bootstrapped = React.useRef(false);
   React.useEffect(() => { if (data && !data.employee && !bootstrapped.current) { bootstrapped.current = true; suite("suite.bootstrap").then(reload).catch(() => undefined); } }, [data, reload]);
 
-  const go = React.useCallback<NavTo>((app, nav = "") => {
+  // Folded sections and shared overviews send people to the section that now holds them, whether they arrive by address or by a link in the app.
+  const appsRef = React.useRef<App[]>([]);
+  React.useEffect(() => { appsRef.current = data?.apps ?? []; }, [data]);
+  React.useEffect(() => {
+    if (!data || !place.app || !place.nav) return;
+    const resolved = resolveNav(data.apps, place.app, place.nav);
+    if (resolved.app === place.app && resolved.nav === place.nav) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- moves an address that has been folded into another section, once data says where it now lives
+    setPlace(resolved);
+    const base = basePath();
+    if (base) window.history.replaceState(null, "", placeAddress(base, resolved.app, resolved.nav));
+  }, [data, place]);
+  const go = React.useCallback<NavTo>((rawApp, rawNav = "") => {
+    const { app, nav } = rawApp && rawNav ? resolveNav(appsRef.current, rawApp, rawNav) : { app: rawApp, nav: rawNav };
     setPlace({ app, nav }); setSheet(""); setSearch((current) => ({ ...current, open: false }));
     const base = basePath();
     if (base) window.history.pushState(null, "", placeAddress(base, app, nav));
@@ -147,7 +161,7 @@ function SideRail({ app, item, data, go }: { app: App; item: NavItem; data: Suit
       {members.map((member, memberIndex) => (
         <div key={member.id} className="grid gap-3">
           {memberIndex > 0 && <p className="mt-1 border-t border-border px-3 pt-3 text-xs font-semibold text-fg">{member.name}</p>}
-          {navGroups(member).map((group, index) => (
+          {navGroups(member).map((group) => ({ ...group, items: group.items.filter((entry) => !overviewFolded(member.id, entry, data.apps)) })).filter((group) => group.items.length).map((group, index) => (
             <div key={group.label ?? `start-${index}`} role="group" aria-label={group.label ?? "Overview"} className="grid gap-px">
               {group.label && <p className="px-3 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</p>}
               {group.items.map((entry) => { const on = member.id === app.id && entry.id === item.id; return (
@@ -171,7 +185,7 @@ const quickActions: { label: string; app: string; target: string; intent: string
 /** The common "new" jobs this person can reach. The page itself still checks whether they may create there. */
 function quickFor(data: SuiteApps): Quick[] {
   return quickActions.flatMap((action) => {
-    const entry = data.apps.find((candidate) => candidate.id === action.app)?.nav.find((nav) => (nav.kind === "collection" && nav.collection === action.target && !nav.statuses) || (nav.kind === "view" && nav.view === action.target));
+    const entry = data.apps.find((candidate) => candidate.id === action.app)?.nav.find((nav) => !nav.hidden && ((nav.kind === "collection" && nav.collection === action.target && !nav.statuses) || (nav.kind === "view" && nav.view === action.target)));
     return entry ? [{ label: action.label, app: action.app, nav: entry.id, intent: action.intent, Icon: iconFor(action.icon) }] : [];
   });
 }
@@ -284,7 +298,7 @@ function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean;
     return () => { live = false; clearTimeout(timer); };
   }, [q, open]);
   const needle = q.trim().toLowerCase();
-  const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
+  const places = needle.length < 1 ? [] : data.apps.flatMap((entry) => entry.nav.filter((nav) => !nav.hidden && `${entry.name} ${nav.label}`.toLowerCase().includes(needle)).map((nav) => ({ app: entry.id, nav: nav.id, label: `${entry.name} · ${nav.label}` }))).slice(0, 8);
   const open_ = (hit: Hit) => hit.kind === "Application" ? go(hit.id, (() => { const found = data.apps.find((entry) => entry.id === hit.id); return found ? entryNav(found) : undefined; })()) : hit.kind === "Employee" ? go("hr", "employees") : go(hit.app, navIdFor(data.apps, hit.app, hit.collection ?? ""));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -304,22 +318,23 @@ function SuiteSearch({ open, initial, onOpenChange, data, go }: { open: boolean;
 const collectionToNav = (app: App, collection: string, statuses?: string[]) => app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection && (!statuses || !entry.statuses || statuses.every((s) => entry.statuses!.includes(s)))) ?? app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection);
 
 function AppView({ app, item, data, renderLegacy, openMobile, go }: { app: App; item: NavItem; data: SuiteApps; renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; go: NavTo }) {
-  const inApp: Go = (target) => {
-    if (target.view) { const entry = app.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(app.id, entry.id); return; } }
-    if (target.collection) { const entry = collectionToNav(app, target.collection, target.statuses); if (entry) { go(app.id, entry.id); return; } }
+  const goFor = (home: App): Go => (target) => {
+    if (target.view) { const entry = home.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(home.id, entry.id); return; } }
+    if (target.collection) { const entry = collectionToNav(home, target.collection, target.statuses); if (entry) { go(home.id, entry.id); return; } }
     toast({ title: "That is in another application", description: "Open it from the home screen." });
   };
+  const inApp = goFor(app);
   switch (item.kind) {
     case "legacy": return <>{renderLegacy(item.section, item.tab)}</>;
     case "mobile": return <Page title={item.label} sub="This opens in the mobile workspace."><Button onClick={() => openMobile(item.screen)}>Open {item.label}</Button></Page>;
     case "collection": return <CollectionView collection={item.collection} statuses={item.statuses} title={item.label} />;
-    case "view": return <ViewSwitch app={app} view={item.view} title={item.label} renderLegacy={renderLegacy} inApp={inApp} />;
+    case "view": return <ViewSwitch app={app} view={item.view} title={item.label} renderLegacy={renderLegacy} inApp={inApp} overview={overviewApps(app.id, data.apps).flatMap((id) => data.apps.filter((entry) => entry.id === id)).map((entry) => ({ id: entry.id, go: goFor(entry) }))} />;
   }
 }
 
-function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view: string; title: string; renderLegacy: LegacyRenderer; inApp: Go }) {
+function ViewSwitch({ app, view, title, renderLegacy, inApp, overview }: { app: App; view: string; title: string; renderLegacy: LegacyRenderer; inApp: Go; overview: { id: string; go: Go }[] }) {
   switch (view) {
-    case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles app={app.id} go={inApp} title={`${app.name}`} sub={app.description} />;
+    case "dashboard": return app.id === "operations" ? <>{renderLegacy("Overview")}</> : <Tiles sources={overview.length ? overview : [{ id: app.id, go: inApp }]} title={overview.length > 1 ? destinationLabel(app.id, app.name) : app.name} sub={overview.length > 1 ? undefined : app.description} />;
     case "employees": return <Employees />;
     case "roster": return <Schedule go={inApp} />;
     case "open-shifts": return <OpenShifts />;
@@ -334,30 +349,12 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp }: { app: App; view:
     case "timesheets": return <Timesheets />;
     case "payroll-review": return <PayrollReview />;
     case "my-profile": return <MyProfile />;
-    case "reporting": return <Tiles app="hr" go={inApp} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
-    case "analytics-workforce": return <Tiles app="workforce" go={inApp} title="Workforce analytics" />;
-    case "analytics-hr": return <Tiles app="hr" go={inApp} title="HR analytics" />;
-    case "analytics-compliance": return <Tiles app="compliance" go={inApp} title="Compliance analytics" />;
+    case "reporting": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
+    case "analytics-workforce": return <Tiles sources={[{ id: "workforce", go: inApp }]} title="Workforce analytics" />;
+    case "analytics-hr": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR analytics" />;
+    case "analytics-compliance": return <Tiles sources={[{ id: "compliance", go: inApp }]} title="Compliance analytics" />;
     case "attendance-exceptions": return <CollectionView collection="attendance" statuses={["disputed", "clocked-in"]} title="Attendance exceptions" />;
     case "applications": return <Applications />;
     default: return <Page title={title}><EmptyState title="Not available" body="This section is not available." /></Page>;
   }
-}
-
-type CatalogueRow = { id: string; name: string; group: string; description: string; includedInPlan: boolean; switchedOff: boolean; available: boolean; locked: boolean };
-function Applications() {
-  const { data, error, loading, reload } = useLoad<CatalogueRow[]>(() => suite("suite.catalogue"), "catalogue");
-  const [busy, setBusy] = React.useState("");
-  const toggle = async (row: CatalogueRow) => {
-    setBusy(row.id);
-    try { await suite("suite.setApp", { app: row.id, enabled: row.switchedOff }); toast({ title: row.switchedOff ? `${row.name} switched on` : `${row.name} switched off`, description: "People will see the change the next time they open the workspace." }); reload(); }
-    catch (caught) { toast({ title: "Could not change that", description: caught instanceof Error ? caught.message : undefined, tone: "critical" }); } finally { setBusy(""); }
-  };
-  return (
-    <Page title="Applications" sub="Applications included in your plan can be switched on or off for the whole company. Switching one off hides it and blocks its data. Nothing is deleted.">
-      {error ? <EmptyState title="Applications could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> :
-        <div className="grid gap-2">{data?.map((row) => <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3"><div><div className="font-medium">{row.name}</div><div className="text-xs text-fg-secondary">{row.description}</div></div>
-          {!row.includedInPlan ? <span className="text-xs text-fg-muted">Not in your plan</span> : row.locked ? <span className="text-xs text-fg-muted">Always on</span> : <Button size="sm" variant={row.switchedOff ? "primary" : "secondary"} loading={busy === row.id} onClick={() => toggle(row)}>{row.switchedOff ? "Switch on" : "Switch off"}</Button>}</div>)}</div>}
-    </Page>
-  );
 }
