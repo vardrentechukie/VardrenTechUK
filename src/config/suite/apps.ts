@@ -267,16 +267,44 @@ export const sidebarNames: Partial<Record<AppId, string>> = { workplace: "My wor
 
 /**
  * Applications that share one sidebar entry and one side rail. The first member is the lead: the entry opens on it.
- * Each member keeps its own id, URL, permissions and plan entitlement, so links and access are unchanged.
+ * Each member keeps its own id, URL and permissions, so links and access are unchanged.
  */
 export const destinations: { id: AppId; label: string; members: readonly AppId[] }[] = [
   { id: "command", label: "Control room", members: ["command", "patrols"] },
   { id: "operations", label: "Incidents and records", members: ["operations", "evidence"] },
-  { id: "hr", label: "People", members: ["hr", "recruitment"] },
+  { id: "hr", label: "People", members: ["hr", "recruitment", "compliance"] },
   { id: "clients", label: "Clients and sites", members: ["clients", "portal"] },
-  { id: "documents", label: "Library", members: ["documents", "assets"] },
+  { id: "documents", label: "Library and assets", members: ["documents", "assets"] },
 ];
+
 export const destinationOf = (id: string) => destinations.find((entry) => entry.members.includes(id as AppId));
+
+/**
+ * The twelve modules a company switches on and buys. A module is one or more applications that share a sidebar entry, a plan entitlement
+ * and an on/off switch. Its id is its lead application's id, so entitlements stored against that application still apply. Permissions are
+ * unchanged: each section still checks who may open it. "My work" and "Settings" come with every plan.
+ */
+export type SuiteModule = { id: AppId; label: string; description: string; members: readonly AppId[]; included?: boolean };
+const moduleDescriptions: Partial<Record<AppId, string>> = {
+  command: "Live board, dispatch, welfare, lone worker, escalations, patrol routes, response jobs and keyholding.",
+  operations: "Incidents, occurrence book, statements, medical, safeguarding, property and evidence.",
+  hr: "Employee records, contracts, leave and absence, recruitment, SIA licensing, vetting and training.",
+  clients: "Clients, contracts, sites, service levels, and the reports you publish to clients.",
+  documents: "Forms, policies, site documents, reference library and the asset register.",
+};
+export const modules: SuiteModule[] = apps
+  .filter((app) => { const group = destinationOf(app.id); return !group || group.members[0] === app.id; })
+  .map((app) => { const group = destinationOf(app.id); return { id: app.id, label: group?.label ?? sidebarNames[app.id] ?? app.name, description: moduleDescriptions[app.id] ?? app.description, members: group?.members ?? [app.id], included: app.id === "workplace" || app.id === "admin" }; });
+export const moduleOf = (id: string) => modules.find((entry) => entry.members.includes(id as AppId));
+/**
+ * Whether a plan includes an application. `granted` is the list stored against the company (null means every module). An id stored against any
+ * application of a module grants the whole module, so plans saved before applications were grouped keep working. "My work" and "Settings" come with every plan.
+ */
+export const planIncludes = (granted: readonly string[] | null, appId: string) => {
+  const entry = moduleOf(appId);
+  if (!entry) return false;
+  return entry.included === true || granted === null || granted.some((id) => moduleOf(id)?.id === entry.id);
+};
 /** The applications of the same destination that this person can open, lead first. An application on its own returns just itself. */
 export function destinationApps<T extends { id: string }>(app: T, available: readonly T[]): T[] {
   const group = destinationOf(app.id);

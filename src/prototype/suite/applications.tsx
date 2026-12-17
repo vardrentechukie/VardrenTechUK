@@ -17,7 +17,7 @@ export function Applications({ embedded }: { embedded?: boolean } = {}) {
   };
   return (
     <Wrapper embedded={embedded}>
-      {error ? <EmptyState title="Applications could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> :
+      {error ? <EmptyState title="Modules could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> :
         <div className="grid gap-2">{data?.map((row) => <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3"><div><div className="font-medium">{row.name}</div><div className="text-xs text-fg-secondary">{row.description}</div></div>
           {!row.includedInPlan ? <span className="text-xs text-fg-muted">Not in your plan</span> : row.locked ? <span className="text-xs text-fg-muted">Always on</span> : <Button size="sm" variant={row.switchedOff ? "primary" : "secondary"} loading={busy === row.id} onClick={() => toggle(row)}>{row.switchedOff ? "Switch on" : "Switch off"}</Button>}</div>)}</div>}
     </Wrapper>
@@ -25,6 +25,6 @@ export function Applications({ embedded }: { embedded?: boolean } = {}) {
 }
 
 function Wrapper({ embedded, children }: { embedded?: boolean; children: React.ReactNode }) {
-  const intro = "Applications included in your plan can be switched on or off for the whole company. Switching one off hides it and blocks its data. Nothing is deleted.";
-  return embedded ? <div className="grid gap-3"><p className="text-sm text-fg-secondary">{intro}</p>{children}</div> : <Page title="Applications" sub={intro}>{children}</Page>;
+  const intro = "Modules included in your plan can be switched on or off for the whole company. Switching one off hides all of its sections and blocks their data. Nothing is deleted.";
+  return embedded ? <div className="grid gap-3"><p className="text-sm text-fg-secondary">{intro}</p>{children}</div> : <Page title="Modules" sub={intro}>{children}</Page>;
 }

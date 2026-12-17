@@ -4,7 +4,7 @@ import {
   environmentFor, firstIncompleteStep, launchChecklist, normaliseProfile, onboardingSteps, recommendedApps, seedProfile, shiftHours, validateOnboardingStep,
   type OnboardingProfile, type OnboardingStep,
 } from "@/domain/onboarding";
-import { apps } from "@/config/suite/apps";
+import { apps, appById, moduleOf, modules } from "@/config/suite/apps";
 import type { Json } from "@/lib/supabase/database.types";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { dbOf } from "./chat";
@@ -19,7 +19,10 @@ type Applied = { clients?: Record<string, string>; shiftTemplates?: Record<strin
 
 const fail = (error: { message: string } | null, message = "Setup could not be saved. Refresh and try again.") => { if (error) throw new HttpError(409, message); };
 const stepSchema = z.enum(onboardingSteps);
-const appIds = apps.map((app) => app.id);
+/** Setup chooses modules. Every application in a chosen module is switched on; an application id saved by an earlier version stands for its whole module. */
+const moduleIds = modules.map((entry) => entry.id);
+const chosenApps = (ids: readonly string[]) => new Set(ids.flatMap((id) => moduleOf(id)?.members ?? []));
+const asModuleIds = (ids: readonly string[]) => moduleIds.filter((id) => ids.some((chosen) => moduleOf(chosen)?.id === id));
 
 async function load(ctx: Context): Promise<Row | null> {
   const { data, error } = await dbOf(ctx).from("organization_profiles").select("profile,onboarding_step,completed_steps,onboarding_completed_at,revision").eq("organization_id", ctx.organization.id).maybeSingle();
@@ -33,18 +36,18 @@ async function snapshot(ctx: Context) {
     organizationName: ctx.organization.name, userName: ctx.officer.name, email: String(ctx.user.email ?? ""),
     sites: ctx.sites.map((site) => ({ id: site.id, name: site.name, code: site.code, address: site.address, jurisdiction: (site as { jurisdiction?: string }).jurisdiction })),
   });
-  if (!profile.modules.apps.length) profile.modules.apps = recommendedApps(profile);
+  profile.modules.apps = asModuleIds(profile.modules.apps.length ? profile.modules.apps : recommendedApps(profile));
   return {
     profile, step: row?.onboarding_step ?? "company", completedSteps: row?.completed_steps ?? [], completedAt: row?.onboarding_completed_at ?? null, revision: row?.revision ?? 0,
     organization: { name: ctx.organization.name, slug: (ctx.organization as { slug?: string }).slug ?? "" },
     user: { name: ctx.officer.name, email: String(ctx.user.email ?? ""), twoFactorEnabled: Boolean(ctx.user.twoFactorEnabled) },
-    apps: apps.map((app) => ({ id: app.id, name: app.name, group: app.group, description: app.description, locked: app.id === "admin" })),
-    recommended: recommendedApps(profile),
+    apps: modules.map((entry) => ({ id: entry.id, name: entry.label, group: appById(entry.id)!.group, description: entry.description, locked: entry.id === "admin" })),
+    recommended: asModuleIds(recommendedApps(profile)),
   };
 }
 
 function options(ctx: Context) {
-  return { appIds, ownEmail: String(ctx.user.email ?? ""), twoFactorEnabled: Boolean(ctx.user.twoFactorEnabled) };
+  return { appIds: moduleIds, ownEmail: String(ctx.user.email ?? ""), twoFactorEnabled: Boolean(ctx.user.twoFactorEnabled) };
 }
 
 /** Writes the profile with an optimistic revision check, creating the row the first time. */
@@ -112,12 +115,12 @@ async function save(ctx: Context, raw: unknown) {
 
 async function updateSettings(ctx: Context, profile: OnboardingProfile) {
   const current = await readSettings(ctx.organization.id);
-  const chosen = new Set([...profile.modules.apps, "admin"]);
+  const chosen = chosenApps([...profile.modules.apps, "admin"]);
   const kept = current.settings.disabledApps.filter((item) => !item.startsWith("app:"));
   const settings = {
     ...current.settings,
     environment: environmentFor(profile) as typeof current.settings.environment,
-    disabledApps: [...kept, ...appIds.filter((id) => !chosen.has(id)).map((id) => `app:${id}`)],
+    disabledApps: [...kept, ...apps.map((app) => app.id).filter((id) => !chosen.has(id)).map((id) => `app:${id}`)],
     security: { ...current.settings.security, requireMfa: profile.team.requireMfa && Boolean(ctx.user.twoFactorEnabled), sessionHours: profile.team.sessionHours },
   };
   const db = dbOf(ctx);
@@ -132,7 +135,7 @@ async function updateSettings(ctx: Context, profile: OnboardingProfile) {
 /** Creates the starting records once. Safe to run again: anything already created is skipped. */
 async function seedRecords(ctx: Context, profile: OnboardingProfile & { applied?: Applied }) {
   const applied: Applied = { clients: {}, shiftTemplates: {}, courses: {}, ...profile.applied };
-  const on = new Set(profile.modules.apps);
+  const on = chosenApps(profile.modules.apps);
   if (on.has("clients")) for (const client of profile.sites.clients) {
     const key = client.name.trim().toLowerCase();
     if (applied.clients![key]) continue;
