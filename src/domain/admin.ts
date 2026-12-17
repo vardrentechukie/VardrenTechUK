@@ -43,7 +43,7 @@ export const adminSettingsSchema=z.object({
   legalHolds:z.array(z.object({id:z.uuid(),reference:z.string().min(2).max(160),reason:z.string().min(10).max(2000),createdAt:z.iso.datetime(),createdBy:z.uuid()})).max(1000).default([]),
   integrations:z.partialRecord(z.enum(["entra","cctv","bwv","rostering","police","webhooks"]),z.object({enabled:z.boolean(),endpoint:z.url().startsWith("https://").or(z.literal("")),notes:text})).default({}),
   branding:z.object({accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),showOrganizationName:z.boolean(),logo:z.string().regex(/^data:image\/png;base64,iVBOR/).max(350000).or(z.literal(""))}).default({accent:"#2563EB",showOrganizationName:true,logo:""}),
-  security:z.object({requireMfa:z.boolean(),sessionHours:z.number().int().min(1).max(8),idleMinutes:z.number().int().min(5).max(480)}).default({requireMfa:false,sessionHours:8,idleMinutes:60}),
+  security:z.object({requireMfa:z.boolean(),sessionHours:z.number().int().min(1).max(8),idleMinutes:z.number().int().min(5).max(480)}).default({requireMfa:true,sessionHours:8,idleMinutes:60}),
 });
 export type AdminSettings=z.infer<typeof adminSettingsSchema>;
 export type AdminSnapshot={settings:AdminSettings;revision:number;organization:{id:string;name:string;slug:string}};

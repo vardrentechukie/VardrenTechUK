@@ -64,7 +64,8 @@ export async function context(headers: Headers, organizationId?: string) {
   const clinical=qualified.some((item)=>["FREC 4","Registered Paramedic","Registered Nurse"].includes(item));
   const registered=qualified.some((item)=>["Registered Paramedic","Registered Nurse"].includes(item));
   capabilities=capabilities.filter((cap)=>!cap.startsWith("medical.")||(cap==="medical.firstaid"?firstAid:cap==="medical.clinical"?clinical:registered));
-  if(settings.security.requireMfa&&!user.twoFactorEnabled)throw new HttpError(403,"Set up an authenticator before accessing this organization.",{code:"MFA_ENROLLMENT_REQUIRED"});
+  // Two-step verification is mandatory for every account in every company. It is no longer a company setting.
+  if(!user.twoFactorEnabled)throw new HttpError(403,"Set up an authenticator before accessing this organization.",{code:"MFA_ENROLLMENT_REQUIRED"});
   const {database:local}=await getLocalAuth();
   const deviceRow=await local.get<{seen_at:string|number;revoked_at:string|number|null}>("SELECT seen_at,revoked_at FROM vardren_devices WHERE id=? AND organization_id=?",[session.session.id,organization.id]);
   const device=deviceRow?{seen_at:Number(deviceRow.seen_at),revoked_at:deviceRow.revoked_at==null?null:Number(deviceRow.revoked_at)}:undefined;

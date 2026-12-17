@@ -29,7 +29,7 @@ export async function administration(ctx:Context,action:string,input:unknown):Pr
     }
     case "admin.save":{
       const body=z.object({revision:z.number().int().min(0),settings:adminSettingsSchema,name:z.string().trim().min(2).max(120)}).parse(input);
-      if(body.settings.security.requireMfa&&!ctx.user.twoFactorEnabled)throw new HttpError(400,"Enable your own authenticator in Account security before requiring it for everyone.");
+      body.settings.security.requireMfa=true;// mandatory for everyone; the stored value is kept only for older clients
       const adminCaps=body.settings.roleCapabilities["org-admin"]??[];
       if(!adminCaps.includes("admin")||!adminCaps.includes("ops.core"))throw new HttpError(400,"The administrator role must retain Administration and Core operations.");
       if(body.settings.customForms.some((form,index,all)=>all.findIndex((item)=>item.id===form.id)!==index))throw new HttpError(400,"Custom form IDs must be unique.");
