@@ -1,7 +1,7 @@
 -- Theo backend: conversations, messages, tool-call log, action proposals and usage.
 -- Additive only: new tables, nothing existing is changed. Not applied by the code; apply deliberately, per environment.
 -- Every table carries organization_id, has row level security on and is reached only through the service role (like the chat tables).
--- Reverse with supabase/migrations-down/20261218010000_theo_core.down.sql.
+-- Reverse with supabase/migrations-down/20261218050000_theo_core.down.sql.
 
 create table public.theo_conversations (
  id uuid primary key default gen_random_uuid(),

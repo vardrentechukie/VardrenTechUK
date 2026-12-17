@@ -1,4 +1,4 @@
--- Down for 20261218010000_theo_core.sql: removes Theo's conversations, proposals and usage records. This deletes that history.
+-- Down for 20261218050000_theo_core.sql: removes Theo's conversations, proposals and usage records. This deletes that history.
 drop table if exists public.theo_usage;
 drop table if exists public.theo_actions;
 drop table if exists public.theo_tool_calls;

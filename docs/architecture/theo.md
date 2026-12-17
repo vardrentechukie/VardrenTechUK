@@ -20,7 +20,7 @@ Theo is **off** by default. `THEO_DATA_MODE` (see `.env.example`) selects:
 - `src/server/theo/engine.ts`: one streamed conversational turn, limits, persistence.
 - `src/server/theo/actions.ts`: approval of proposals.
 - `src/app/api/theo/chat` (streaming) and `src/app/api/theo/rpc` (history and decisions).
-- Migration `supabase/migrations/20261218010000_theo_core.sql` (not applied by code) and its down script.
+- Migration `supabase/migrations/20261218050000_theo_core.sql` (not applied by code) and its down script.
 
 ## Rules enforced in code
 

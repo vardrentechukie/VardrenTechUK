@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 // The Theo migration is read as text; the isolation test in tests/tenant-isolation.test.mjs also covers row level security for every table.
-const sql = readFileSync("supabase/migrations/20261218010000_theo_core.sql", "utf8");
-const down = readFileSync("supabase/migrations-down/20261218010000_theo_core.down.sql", "utf8");
+const sql = readFileSync("supabase/migrations/20261218050000_theo_core.sql", "utf8");
+const down = readFileSync("supabase/migrations-down/20261218050000_theo_core.down.sql", "utf8");
 const tables = ["theo_conversations", "theo_messages", "theo_tool_calls", "theo_actions", "theo_usage"];
 
 test("every Theo table is company-scoped, has row level security and is reachable only by the service role", () => {
