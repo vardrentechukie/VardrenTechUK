@@ -3,8 +3,7 @@ import * as React from "react";
 import { chatCall } from "@/services/api";
 import { toast } from "@/components/ui/toast";
 import type { ChatChannel, ChatMessage, Pending } from "./types";
-
-type Topic = { topic: string | null; live: boolean; url: string | null; key: string | null };
+import { useChatSignal, type ChatSignal } from "./use-chat-signal";
 type Page = { lastSeq: number; hasMore: boolean; messages: ChatMessage[] };
 
 const outboxKey = (identity: string) => "vardren.chat.outbox." + identity;
@@ -27,7 +26,6 @@ export function useChat(identity: string | undefined, selectedId: string | undef
   const [messages, setMessages] = React.useState<Record<string, ChatMessage[]>>({});
   const [more, setMore] = React.useState<Record<string, boolean>>({});
   const [pending, setPending] = React.useState<Pending[]>([]);
-  const [live, setLive] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const openRef = React.useRef(openId);
   React.useLayoutEffect(() => { openRef.current = openId; }, [openId]);
@@ -90,6 +88,14 @@ export function useChat(identity: string | undefined, selectedId: string | undef
     for (const item of stored) void deliver(item);
   }, [identity]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { if (identity) save(identity, pending.filter((item) => !item.serverId)); }, [identity, pending]);
+  /* Failed sends are retried on their own with a growing delay (5 s, 10 s, 20 s ... up to 5 minutes, six tries), then left for a manual retry. A retry reuses the same id, so it can never double-post. */
+  React.useEffect(() => {
+    const timers = pending.filter((entry) => entry.state === "failed" && !entry.serverId && (entry.attempts ?? 0) < 6).map((entry) => window.setTimeout(() => {
+      setPending((current) => current.map((item) => item.clientMsgId === entry.clientMsgId && item.state === "failed" ? { ...item, state: "sending", attempts: (item.attempts ?? 0) + 1 } : item));
+      void deliver({ ...entry, attempts: (entry.attempts ?? 0) + 1 });
+    }, Math.min(300_000, 5_000 * 2 ** (entry.attempts ?? 0))));
+    return () => { for (const timer of timers) window.clearTimeout(timer); };
+  }, [pending, deliver]);
   React.useEffect(() => {
     const resend = () => { for (const item of pending.filter((entry) => entry.state === "failed" && !entry.serverId)) { setPending((current) => current.map((entry) => entry.clientMsgId === item.clientMsgId ? { ...entry, state: "sending" } : entry)); void deliver(item); } };
     window.addEventListener("online", resend);
@@ -113,27 +119,17 @@ export function useChat(identity: string | undefined, selectedId: string | undef
   }, [pending, deliver]);
   const discard = React.useCallback((clientMsgId: string) => setPending((current) => current.filter((entry) => entry.clientMsgId !== clientMsgId)), []);
 
-  /* Live signal: subscribe to this person's own topic. Any signal just triggers a refresh. */
-  React.useEffect(() => {
-    if (!identity) return;
-    let channel: { unsubscribe: () => void } | null = null, dead = false;
-    void (async () => {
-      try {
-        const topic = await chatCall<Topic>("chat.topic");
-        if (dead || !topic.live || !topic.topic || !topic.url || !topic.key) return;
-        const { createClient } = await import("@supabase/supabase-js");
-        const client = createClient(topic.url, topic.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, realtime: { params: { eventsPerSecond: 10 } } });
-        const subscription = client.channel(topic.topic, { config: { broadcast: { self: false } } })
-          .on("broadcast", { event: "chat" }, ({ payload }: { payload: { c?: string; m?: string } }) => {
-            void refreshChannels();
-            if (payload.c && payload.c === openRef.current) void (payload.m ? reload(payload.c) : pull(payload.c));
-          })
-          .subscribe((status: string) => { if (!dead) setLive(status === "SUBSCRIBED"); });
-        channel = { unsubscribe: () => { void subscription.unsubscribe(); void client.removeAllChannels(); } };
-      } catch { setLive(false); }
-    })();
-    return () => { dead = true; channel?.unsubscribe(); };
-  }, [identity, pull, reload, refreshChannels]);
+  /* Live signal. A new message pulls what is new. A change to an old message (edit, reaction, pin, withdrawal) fetches just that message, so the thread does not reload or jump. */
+  const patch = React.useCallback(async (channelId: string, messageId: string) => {
+    try {
+      const updated = await chatCall<ChatMessage | null>("chat.message", { messageId });
+      if (updated) setMessages((current) => ({ ...current, [channelId]: merge(current[channelId] ?? [], [updated]) }));
+    } catch { await reload(channelId); }
+  }, [reload]);
+  const live = useChatSignal(identity, React.useCallback((payload: ChatSignal) => {
+    void refreshChannels();
+    if (payload.c && payload.c === openRef.current) void (payload.m ? patch(payload.c, payload.m) : pull(payload.c));
+  }, [refreshChannels, patch, pull]));
 
   /* Regular refresh: slow when the live signal is working, quick when it is not. */
   React.useEffect(() => {
@@ -141,11 +137,13 @@ export function useChat(identity: string | undefined, selectedId: string | undef
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads server data when the screen opens; the loading flag is set before the request
     void refreshChannels();
     const every = live ? 60_000 : 12_000;
-    const timer = window.setInterval(() => { if (document.hidden) return; void refreshChannels(); if (openRef.current) void reload(openRef.current); }, every);
+    let tick = 0;
+    /* New messages are pulled by sequence number. A whole reload (to catch edits and reactions a missed signal would have carried) happens only every fifth refresh. */
+    const timer = window.setInterval(() => { if (document.hidden) return; tick += 1; void refreshChannels(); if (openRef.current) void (tick % 5 === 0 ? reload(openRef.current) : pull(openRef.current)); }, every);
     const visible = () => { if (!document.hidden) { void refreshChannels(); if (openRef.current) void reload(openRef.current); } };
     document.addEventListener("visibilitychange", visible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
-  }, [identity, live, refreshChannels, reload]);
+  }, [identity, live, refreshChannels, reload, pull]);
   React.useEffect(() => { if (identity && openId) void pull(openId); }, [identity, openId, pull]);
 
   const act = React.useCallback(async (action: string, input: unknown, channelId: string, whole = true) => {

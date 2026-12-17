@@ -5,7 +5,25 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import type { ChatChannel } from "./types";
+import { chatCall } from "@/services/api";
+import { clock, dayLabel } from "./format";
+import type { ChatChannel, ChatMessage } from "./types";
+
+type Hit = { message: ChatMessage; channelId: string; channelName: string };
+
+/** Searches message text across the conversations this person can read. The server applies the same access rules as reading. */
+function useMessageSearch(query: string) {
+  const [hits, setHits] = React.useState<Hit[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const needle = query.trim();
+  React.useEffect(() => {
+    if (needle.length < 2) return;
+    let live = true;
+    const timer = window.setTimeout(() => { chatCall<Hit[]>("chat.search", { q: needle }).then((found) => { if (live) { setHits(found); setFailed(false); } }).catch(() => { if (live) setFailed(true); }); }, 350);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [needle]);
+  return needle.length < 2 ? { hits: null, failed: false } : { hits, failed };
+}
 
 type Filter = "all" | "unread" | "direct" | "groups" | "channels" | "clients";
 const filters: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }, { id: "direct", label: "Direct" }, { id: "groups", label: "Groups" }, { id: "channels", label: "Channels" }, { id: "clients", label: "Clients" }];
@@ -23,6 +41,7 @@ export function ChannelList({ channels, selectedId, canLead, onOpen, onDirect, o
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<Filter>("all");
   const needle = query.trim().toLowerCase();
+  const search = useMessageSearch(query);
   const shown = channels
     .filter((channel) => (!needle || channel.name.toLowerCase().includes(needle)) && (filter === "all" || (filter === "unread" ? channel.unread > 0 : filter === "direct" ? channel.kind === "direct" : filter === "groups" ? channel.kind === "group" : filter === "clients" ? channel.kind === "client" : !["direct", "group", "client"].includes(channel.kind))))
     .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.lastSeq - a.lastSeq || a.name.localeCompare(b.name));
@@ -39,7 +58,7 @@ export function ChannelList({ channels, selectedId, canLead, onOpen, onDirect, o
             <Button size="icon-sm" variant="subtle" aria-label="New message" onClick={onDirect}><MessageSquarePlus /></Button>
           </div>
         </div>
-        <SearchField value={query} onValueChange={setQuery} placeholder="Search conversations" aria-label="Search conversations" />
+        <SearchField value={query} onValueChange={setQuery} placeholder="Search conversations and messages" aria-label="Search conversations and messages" />
         <div role="tablist" aria-label="Filter conversations" className="flex gap-1 overflow-x-auto pb-0.5">
           {filters.filter((item) => item.id !== "clients" || channels.some((channel) => channel.kind === "client")).map((item) => (
             <button key={item.id} role="tab" aria-selected={filter === item.id} onClick={() => setFilter(item.id)}
@@ -48,7 +67,20 @@ export function ChannelList({ channels, selectedId, canLead, onOpen, onDirect, o
         </div>
       </header>
       <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
-        {shown.length === 0 && <li className="p-6 text-center text-sm text-fg-muted">{channels.length ? "Nothing matches." : "No conversations yet. Start one with the pencil button."}</li>}
+        {shown.length === 0 && <li className="p-6 text-center text-sm text-fg-muted">{channels.length ? "No conversation matches." : "No conversations yet. Start one with the pencil button."}</li>}
+        {needle.length >= 2 && (
+          <li className="bg-surface-sunken px-3 py-1.5 text-xs font-medium text-fg-muted" aria-live="polite">
+            {search.failed ? "Message search is not available right now." : search.hits === null ? "Searching messages…" : search.hits.length ? `Messages (${search.hits.length}${search.hits.length === 30 ? "+" : ""})` : "No messages match."}
+          </li>
+        )}
+        {search.hits?.map((hit) => (
+          <li key={hit.message.id}>
+            <button onClick={() => onOpen(hit.channelId)} className="grid w-full gap-0.5 px-3 py-2 text-left hover:bg-surface-hover">
+              <span className="flex items-center justify-between gap-2 text-xs text-fg-muted"><span className="truncate font-medium text-fg-secondary">{hit.channelName}</span><span className="shrink-0">{dayLabel(hit.message.at)}, {clock(hit.message.at)}</span></span>
+              <span className="line-clamp-2 text-sm text-fg"><span className="font-medium">{hit.message.from.name}: </span>{hit.message.body}</span>
+            </button>
+          </li>
+        ))}
         {shown.map((channel) => (
           <li key={channel.id}>
             <button onClick={() => onOpen(channel.id)} aria-current={selectedId === channel.id ? "true" : undefined}

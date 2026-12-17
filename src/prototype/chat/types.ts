@@ -2,13 +2,13 @@ import type { Presented } from "@/domain/chat";
 
 export type ChatChannel = {
   id: string; kind: "direct" | "group" | "site" | "regional" | "announcement" | "incident" | "client"; name: string; access: string; siteId: string | null; incidentRef: string | null;
-  restricted: boolean; canPost: boolean; lastSeq: number; readSeq: number; unread: number; legalHold: boolean;
+  restricted: boolean; canPost: boolean; lastSeq: number; readSeq: number; unread: number; legalHold: boolean; notify?: "all" | "mentions" | "urgent" | "none";
 };
 export type ChatMessage = Presented;
 export type Person = { id: string; name: string; role: string; siteIds: string[] };
 export type Pending = {
   clientMsgId: string; channelId: string; body: string; kind: "message" | "broadcast" | "status" | "alert"; priority: "normal" | "urgent" | "critical";
-  replyTo?: string; mentions: string[]; visibility: "internal" | "shared"; at: string; state: "sending" | "failed"; error?: string; serverId?: string;
+  replyTo?: string; mentions: string[]; visibility: "internal" | "shared"; at: string; state: "sending" | "failed"; error?: string; serverId?: string; attempts?: number;
 };
 export type FileInfo = { name: string; type: string; size: number };
 export const fileOf = (value: unknown): FileInfo | null => {

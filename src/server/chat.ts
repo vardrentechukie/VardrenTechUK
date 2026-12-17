@@ -8,7 +8,7 @@ import { requireStepUp } from "./secure-access";
 import { sendPush } from "./push";
 import { directChannelReference } from "./direct-channel";
 import { sendSignal, chatTopic, type Target } from "./chat-signal";
-import { staffMayRead, staffMayPost, presentMessage, sendProblem, visibleToViewer, type ChatChannelRow, type MessageRow, type StaffReader } from "@/domain/chat";
+import { staffMayRead, staffMayPost, presentMessage, sendProblem, visibleToViewer, pushWanted, searchTerm, SEND_LIMIT_PER_MINUTE, type NotifySetting, type ChatChannelRow, type MessageRow, type StaffReader } from "@/domain/chat";
 
 /* The chat tables are newer than the generated database types, so queries here are loosely typed and every result is checked. */
 type Result<T = unknown> = PromiseLike<{ data: T; error: { message: string } | null }>;
@@ -342,11 +342,12 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
     case "chat.channels": {
       const [{ data: channels, error }, { data: memberships, error: memberError }, { data: reads, error: readError }] = await Promise.all([
         db.from("chat_channels").select("*").eq("organization_id", ctx.organization.id).is("archived_at", null).order("created_at"),
-        db.from("chat_members").select("channel_id,role").eq("organization_id", ctx.organization.id).eq("user_id", ctx.user.id).is("left_at", null),
+        db.from("chat_members").select("channel_id,role,notify").eq("organization_id", ctx.organization.id).eq("user_id", ctx.user.id).is("left_at", null),
         db.from("chat_reads").select("channel_id,read_seq").eq("organization_id", ctx.organization.id).eq("user_id", ctx.user.id),
       ]);
       fail(error); fail(memberError); fail(readError);
       const memberOf = new Map(((memberships ?? []) as { channel_id: string; role: string }[]).map((row) => [row.channel_id, row.role]));
+      const notifyOf = new Map(((memberships ?? []) as { channel_id: string; notify: string }[]).map((row) => [row.channel_id, row.notify]));
       const readAt = new Map(((reads ?? []) as { channel_id: string; read_seq: number }[]).map((row) => [row.channel_id, row.read_seq]));
       const base = { supervisor: can(ctx, "ops.supervise"), command: can(ctx, "command"), permittedSites: ctx.sites.map((site) => site.id) };
       const directIds = ((channels ?? []) as ChatChannelRow[]).filter((channel) => channel.kind === "direct" && memberOf.has(channel.id)).map((channel) => channel.id);
@@ -367,7 +368,7 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
           return {
             id: channel.id, kind: channel.kind, name: channel.kind === "direct" ? peerName.get(channel.id) ?? "Direct message" : channel.name ?? "Conversation", legalHold: Boolean((channel as { legal_hold?: boolean }).legal_hold), access: channel.access, siteId: channel.site_id, incidentRef: channel.incident_ref,
             restricted: channel.restricted, canPost: staffMayPost(channel, { ...base, isMember: memberOf.has(channel.id), memberRole: memberOf.get(channel.id) }),
-            lastSeq: channel.last_seq, readSeq, unread: Math.max(0, channel.last_seq - readSeq),
+            lastSeq: channel.last_seq, readSeq, unread: Math.max(0, channel.last_seq - readSeq), notify: notifyOf.get(channel.id) ?? "all",
           };
         });
     }
@@ -388,6 +389,34 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
       return { lastSeq: channel.last_seq, hasMore, messages: await present(ctx, rows) };
     }
 
+    case "chat.search": {
+      const body = z.object({ q: z.string().max(200) }).parse(input);
+      const term = searchTerm(body.q);
+      if (!term) return [];
+      const visible = (await chatAction(ctx, "chat.channels", null)) as { id: string; name: string }[];
+      if (!visible.length) return [];
+      const names = new Map(visible.map((channel) => [channel.id, channel.name]));
+      const { data, error } = await db.from("chat_messages").select("*").eq("organization_id", ctx.organization.id).in("channel_id", visible.map((channel) => channel.id)).is("withdrawn_at", null).neq("kind", "system")
+        .textSearch("search_vector", term, { type: "websearch", config: "english" }).order("created_at", { ascending: false }).limit(30);
+      fail(error);
+      const rows = (data ?? []) as MessageRow[];
+      const shown = await present(ctx, rows);
+      await audit(ctx, "Messages searched", "channel", ctx.organization.id);
+      return shown.map((message) => ({ message, channelId: rows.find((row) => row.id === message.id)?.channel_id, channelName: names.get(rows.find((row) => row.id === message.id)?.channel_id ?? "") ?? "Conversation" }));
+    }
+
+    case "chat.notify": {
+      const body = z.object({ channelId: id, setting: z.enum(["all", "mentions", "urgent", "none"]) }).parse(input);
+      const { channel } = await readableChannel(ctx, body.channelId);
+      const { data: row, error } = await db.from("chat_members").select("channel_id").eq("organization_id", ctx.organization.id).eq("channel_id", channel.id).eq("user_id", ctx.user.id).maybeSingle();
+      fail(error);
+      const write = row
+        ? await db.from("chat_members").update({ notify: body.setting }).eq("organization_id", ctx.organization.id).eq("channel_id", channel.id).eq("user_id", ctx.user.id)
+        : await db.from("chat_members").insert({ organization_id: ctx.organization.id, channel_id: channel.id, member_kind: "staff", user_id: ctx.user.id, role: "member", notify: body.setting });
+      fail(write.error);
+      return { setting: body.setting };
+    }
+
     case "chat.message": {
       const body = z.object({ messageId: id }).parse(input);
       const { message } = await requireMessage(ctx, body.messageId);
@@ -405,6 +434,12 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
       if (body.kind === "alert") { body.priority = "critical"; body.visibility = "internal"; }
       const problem = sendProblem(body, lead(ctx));
       if (problem) throw new HttpError(403, problem);
+      const { data: already, error: alreadyError } = await db.from("chat_messages").select("id").eq("organization_id", ctx.organization.id).eq("channel_id", channel.id).eq("sender_user_id", ctx.user.id).eq("client_msg_id", body.clientMsgId).maybeSingle();
+      fail(alreadyError);
+      const since = new Date(Date.now() - 60_000).toISOString();
+      const { count: recent, error: recentError } = await db.from("chat_messages").select("id", { count: "exact", head: true }).eq("organization_id", ctx.organization.id).eq("sender_user_id", ctx.user.id).gte("created_at", since);
+      fail(recentError);
+      if (!already && (recent ?? 0) >= SEND_LIMIT_PER_MINUTE && body.kind !== "alert") throw new HttpError(429, "You are sending messages too quickly. Wait a moment and try again.");
       let mentions: string[] = [];
       if (body.mentions.length) {
         const { data, error } = await db.from("organization_members").select("user_id").eq("organization_id", ctx.organization.id).eq("disabled", false).in("user_id", body.mentions);
@@ -424,7 +459,10 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
         try {
           if (body.priority !== "normal" || body.kind === "broadcast" || mentions.length) {
             const everyone = (await audience(ctx, channel)).filter((userId) => userId !== ctx.user.id);
-            const targets = body.priority !== "normal" || body.kind === "broadcast" ? everyone : mentions.filter((userId) => everyone.includes(userId));
+            const { data: prefs, error: prefError } = await db.from("chat_members").select("user_id,notify").eq("organization_id", ctx.organization.id).eq("channel_id", channel.id).in("user_id", everyone.length ? everyone : [ctx.user.id]);
+            fail(prefError);
+            const setting = new Map(((prefs ?? []) as { user_id: string; notify: NotifySetting }[]).map((row) => [row.user_id, row.notify]));
+            const targets = everyone.filter((userId) => pushWanted(setting.get(userId), { priority: body.priority, kind: body.kind, mentioned: mentions.includes(userId) }));
             await sendPush(ctx.db, ctx.organization.id, targets, body.kind === "broadcast" ? "Broadcast" : body.priority === "critical" ? "Critical message" : body.priority === "urgent" ? "Urgent message" : "You were mentioned", body.priority === "critical");
           }
         } catch (error) { console.error("Chat push failed", error instanceof Error ? error.message : "Unknown error"); }
