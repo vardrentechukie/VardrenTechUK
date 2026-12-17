@@ -44,6 +44,7 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the current place from the URL after hydration and on back/forward
   React.useEffect(() => { setPlace(readPlace()); const onPop = () => setPlace(readPlace()); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, []);
   // Signed in on /login, /prototype or /app: move to /company so every page has an address that can be bookmarked and refreshed.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the new address once after the move
   React.useEffect(() => { if (workspaceEntryPaths.includes(window.location.pathname)) { window.history.replaceState(null, "", "/company"); setPlace(readPlace()); } }, []);
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearch({ open: true, q: "" }); } };
