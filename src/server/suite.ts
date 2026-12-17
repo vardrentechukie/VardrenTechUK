@@ -15,6 +15,7 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
 /**
@@ -321,6 +322,10 @@ async function businessRules(ctx: Context, col: Collection, existing: RecordRow 
 async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to: string) {
   if (col.id === "contracts" && to === "issued") {
     // Issuing needs an approved contract; the transition table already guarantees the status.
+  }
+  if (col.id === "absences" && (to === "certified" || to === "closed")) {
+    const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
+    if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
   }
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
@@ -987,6 +992,19 @@ async function leaveBalance(ctx: Context, raw: unknown) {
   return { year, entitlementHours: statutory, approvedHours: sum("approved"), pendingHours: sum("submitted"), remainingHours: Math.round((statutory - sum("approved") - sum("submitted")) * 10) / 10, note: "Based on the statutory minimum for your contracted hours. Your contract may give more." };
 }
 
+/** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
+async function absenceIndicatorsFor(ctx: Context, raw: unknown) {
+  const { employeeId } = z.object({ employeeId: uuid }).parse(raw);
+  if (!anyCap(ctx, ["hr.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view absence indicators.");
+  await assertEmployee(ctx, employeeId);
+  const since = new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await dbOf(ctx).from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "absences").eq("employee_id", employeeId).or(`data->>endDate.is.null,data->>endDate.gte.${since}`).limit(500);
+  if (error) throw new HttpError(500, "Absence indicators could not be loaded.");
+  const episodes: AbsenceEpisode[] = ((data ?? []) as { data: Record<string, unknown> }[]).map((row) => ({ type: String(row.data.absenceType ?? "Other"), startDate: String(row.data.startDate ?? ""), endDate: typeof row.data.endDate === "string" && row.data.endDate ? row.data.endDate : typeof row.data.returnDate === "string" && row.data.returnDate ? row.data.returnDate : null }));
+  await audit(ctx, "Absence indicators viewed", "employees", employeeId);
+  return absenceIndicators(episodes, today());
+}
+
 async function labourCosts(ctx: Context, raw: unknown) {
   const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(raw);
   if (!anyCap(ctx, ["payroll.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view labour costs.");
@@ -1252,6 +1270,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.respond": return respond(ctx, input);
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
+    case "hr.absenceIndicators": return absenceIndicatorsFor(ctx, input);
     case "compliance.matrix": return matrix(ctx);
     case "recruitment.hire": return hire(ctx, input);
     case "payroll.export": return exportPayroll(ctx, input);
