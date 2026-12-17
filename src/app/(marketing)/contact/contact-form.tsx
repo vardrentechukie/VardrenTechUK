@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Check, CheckCircle2, Loader2 } from "lucide-react";
-import { modules } from "@/components/marketing/modules";
+import { currentModuleSlug, modules } from "@/components/marketing/modules";
 import { cn } from "@/lib/utils";
 
 const field = "mt-2 block min-h-12 w-full rounded-2xl border border-(--mk-line) bg-white px-4 text-[15px] text-(--mk-ink) placeholder:text-(--mk-subtle) transition-shadow focus-visible:border-(--mk-signal) focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-(--mk-signal)/15";
@@ -15,7 +15,7 @@ function useQueryModules() {
   return React.useMemo(() => {
     const params = new URLSearchParams(search);
     const raw = [params.get("module"), ...(params.get("modules") ?? "").split(",")].filter(Boolean) as string[];
-    return raw.filter((slug) => known.has(slug));
+    return [...new Set(raw.map((slug) => currentModuleSlug(slug)).filter((slug): slug is string => !!slug && known.has(slug)))];
   }, [search]);
 }
 

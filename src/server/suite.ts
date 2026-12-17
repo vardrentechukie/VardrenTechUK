@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { apps, appById } from "@/config/suite/apps";
+import { apps, appById, moduleOf, modules, planIncludes } from "@/config/suite/apps";
 import { collections, collectionById } from "@/config/suite/collections";
 import type { Collection, Field } from "@/config/suite/types";
 import type { Capability } from "@/config/roles";
@@ -41,7 +41,8 @@ export async function entitledApps(ctx: Context): Promise<Set<string>> {
   const { data } = await db.from("tenant_entitlements").select("apps").eq("organization_id", ctx.organization.id).maybeSingle();
   const granted: string[] | null = data?.apps ?? null;
   const off = new Set((ctx.settings.disabledApps ?? []).filter((item: string) => item.startsWith("app:")).map((item: string) => item.slice(4)));
-  return new Set(apps.map((app) => app.id).filter((id) => (granted === null || granted.includes(id)) && !off.has(id)));
+  // A plan grants whole modules. An application stored against any member of a module grants the module, so plans saved before applications were grouped still apply.
+  return new Set(apps.map((app) => app.id).filter((id) => planIncludes(granted, id) && !off.has(id)));
 }
 
 export const appVisible = (ctx: Context, appId: string, entitled: Set<string>) => {
@@ -1146,28 +1147,31 @@ async function homeOverview(ctx: Context, raw: unknown) {
 
 // ------------------------------------------------------------------ administration of applications
 async function catalogue(ctx: Context) {
-  if (!can(ctx, "admin")) throw new HttpError(403, "Your account does not have permission to manage applications.");
+  if (!can(ctx, "admin")) throw new HttpError(403, "Your account does not have permission to manage modules.");
   const entitled = await entitledApps(ctx);
   const { data } = await dbOf(ctx).from("tenant_entitlements").select("apps").eq("organization_id", ctx.organization.id).maybeSingle();
   const granted: string[] | null = data?.apps ?? null;
   const off = new Set((ctx.settings.disabledApps ?? []).filter((item: string) => item.startsWith("app:")).map((item: string) => item.slice(4)));
-  return apps.map((app) => ({ id: app.id, name: app.name, group: app.group, description: app.description, includedInPlan: granted === null || granted.includes(app.id), switchedOff: off.has(app.id), available: entitled.has(app.id), locked: app.id === "admin" }));
+  return modules.map((suiteModule) => ({ id: suiteModule.id, name: suiteModule.label, group: appById(suiteModule.id)!.group, description: suiteModule.description, includedInPlan: planIncludes(granted, suiteModule.id), switchedOff: suiteModule.members.some((member) => off.has(member)), available: suiteModule.members.some((member) => entitled.has(member)), locked: suiteModule.id === "admin" }));
 }
 
 async function setApp(ctx: Context, raw: unknown) {
-  if (!can(ctx, "admin")) throw new HttpError(403, "Your account does not have permission to manage applications.");
+  if (!can(ctx, "admin")) throw new HttpError(403, "Your account does not have permission to manage modules.");
   const input = z.object({ app: z.string().max(30), enabled: z.boolean() }).parse(raw);
-  if (!appById(input.app)) throw new HttpError(404, "Not found.");
-  if (input.app === "admin" && !input.enabled) throw new HttpError(400, "Administration cannot be switched off.");
+  const suiteModule = moduleOf(input.app);
+  if (!suiteModule) throw new HttpError(404, "Not found.");
+  if (suiteModule.id === "admin" && !input.enabled) throw new HttpError(400, "Settings cannot be switched off.");
   const current = await readSettings(ctx.organization.id);
-  const rest = current.settings.disabledApps.filter((item) => item !== `app:${input.app}`);
-  const disabledApps = input.enabled ? rest : [...rest, `app:${input.app}`];
+  // A suiteModule switches as a whole: every application in it is switched together.
+  const flags = new Set(suiteModule.members.map((member) => `app:${member}`));
+  const rest = current.settings.disabledApps.filter((item) => !flags.has(item));
+  const disabledApps = input.enabled ? rest : [...rest, ...flags];
   const settings = { ...current.settings, disabledApps };
   const payload = { settings: settings as unknown as NonNullable<Json>, revision: current.revision + 1, updated_by: ctx.user.id, updated_at: new Date().toISOString() };
   const db = dbOf(ctx);
   if (current.revision === 0) { const { error } = await db.from("organization_settings").insert({ organization_id: ctx.organization.id, ...payload }); fail(error); }
   else { const { data, error } = await db.from("organization_settings").update(payload).eq("organization_id", ctx.organization.id).eq("revision", current.revision).select("revision").maybeSingle(); fail(error); if (!data) throw new HttpError(409, "Another administrator changed the settings. Reload and try again."); }
-  await audit(ctx, input.enabled ? "Application switched on" : "Application switched off", "settings", input.app);
+  await audit(ctx, input.enabled ? "Module switched on" : "Module switched off", "settings", suiteModule.id);
   return catalogue(ctx);
 }
 

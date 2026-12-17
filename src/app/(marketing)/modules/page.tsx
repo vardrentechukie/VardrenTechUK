@@ -4,7 +4,7 @@ import { CtaBand, ModuleGroups, PageHero } from "@/components/marketing/sections
 
 export const metadata: Metadata = {
   title: "Modules",
-  description: "The ten Vardren modules: security operations, command and control, site management, communications, workforce management, time and attendance, HR, compliance, client portal and analytics.",
+  description: "The ten Vardren modules: control room, incidents and records, intelligence, communications, workforce, payroll, people, clients and sites, library and assets, and reports.",
   alternates: { canonical: "/modules" },
 };
 

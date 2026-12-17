@@ -45,7 +45,7 @@ test("someone who cannot open the redirect target keeps the original section", (
 
 test("old addresses resolve to the pages the audit named", () => {
   const all = apps;
-  const expect = { "command/handover": "operations/handover", "hr/reporting": "hr/overview", "hr/policies": "documents/policies", "workplace/policies": "documents/policies", "clients/risk": "documents/risk", "assets/overview": "assets/register", "analytics/hr": "hr/overview", "analytics/workforce": "workforce/overview", "analytics/compliance": "compliance/overview", "payroll/overtime": "workforce/overtime", "payroll/costs": "workforce/costs", "compliance/audit": "compliance/matrix", "operations/notebook": "operations/occurrence", "admin/applications": "admin/settings", "patrols/overview": "command/overview", "recruitment/overview": "hr/overview", "portal/overview": "clients/overview" };
+  const expect = { "command/handover": "operations/handover", "hr/reporting": "hr/overview", "hr/policies": "documents/policies", "workplace/policies": "documents/policies", "clients/risk": "documents/risk", "assets/overview": "assets/register", "analytics/hr": "hr/overview", "analytics/workforce": "workforce/overview", "analytics/compliance": "hr/overview", "compliance/overview": "hr/overview", "payroll/overtime": "workforce/overtime", "payroll/costs": "workforce/costs", "compliance/audit": "compliance/matrix", "operations/notebook": "operations/occurrence", "admin/applications": "admin/settings", "patrols/overview": "command/overview", "recruitment/overview": "hr/overview", "portal/overview": "clients/overview" };
   for (const [from, to] of Object.entries(expect)) { const [a, n] = from.split("/"); assert.equal(Object.values(resolveNav(all, a, n)).join("/"), to, from); }
 });
 
@@ -67,4 +67,27 @@ test("a shared overview is listed once, by the first application of the group a 
   const patrolsOverview = controller.find((app) => app.id === "patrols").nav.find((entry) => entry.id === "overview");
   assert.ok(overviewFolded("patrols", patrolsOverview, controller));
   assert.ok(!overviewFolded("patrols", officerApps.find((app) => app.id === "patrols").nav.find((entry) => entry.id === "overview"), officerApps));
+});
+
+test("the twelve modules cover every application exactly once", async () => {
+  const { modules, moduleOf } = await import("../src/config/suite/apps.ts");
+  assert.equal(modules.length, 12);
+  const members = modules.flatMap((module) => module.members);
+  assert.equal(new Set(members).size, members.length, "an application is in two modules");
+  assert.deepEqual([...members].sort(), apps.map((app) => app.id).sort(), "an application is in no module");
+  for (const entry of modules) assert.equal(entry.id, entry.members[0], `${entry.id} should be named after its lead application`);
+  assert.equal(moduleOf("compliance").id, "hr");
+  assert.equal(moduleOf("payroll").id, "payroll", "payroll is sold separately from workforce");
+  assert.deepEqual(modules.filter((module) => module.included).map((module) => module.id).sort(), ["admin", "workplace"]);
+});
+
+test("a plan grants whole modules, and plans saved against single applications still apply", async () => {
+  const { planIncludes } = await import("../src/config/suite/apps.ts");
+  assert.ok(planIncludes(null, "payroll"), "no stored list means every module");
+  assert.ok(planIncludes(["hr"], "compliance") && planIncludes(["hr"], "recruitment"), "People includes recruitment and compliance");
+  assert.ok(planIncludes(["compliance"], "hr"), "an old plan stored against a member grants the module");
+  assert.ok(!planIncludes(["workforce"], "payroll"), "payroll is not part of Workforce");
+  assert.ok(!planIncludes(["hr"], "workforce"));
+  assert.ok(planIncludes([], "workplace") && planIncludes([], "admin"), "My work and Settings come with every plan");
+  assert.ok(!planIncludes(["hr"], "made-up"));
 });

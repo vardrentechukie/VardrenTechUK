@@ -34,6 +34,20 @@ const nextConfig: NextConfig = isExport
           { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
         ];
       },
+      // Module pages from before the modules were merged keep working.
+      async redirects() {
+        return [
+          { source: "/modules/security-operations", destination: "/modules/incidents-and-records", permanent: true },
+          { source: "/modules/command-and-control", destination: "/modules/control-room", permanent: true },
+          { source: "/modules/site-management", destination: "/modules/clients-and-sites", permanent: true },
+          { source: "/modules/client-portal", destination: "/modules/clients-and-sites", permanent: true },
+          { source: "/modules/workforce-management", destination: "/modules/workforce", permanent: true },
+          { source: "/modules/time-and-attendance", destination: "/modules/workforce", permanent: true },
+          { source: "/modules/human-resources", destination: "/modules/people", permanent: true },
+          { source: "/modules/compliance", destination: "/modules/people", permanent: true },
+          { source: "/modules/analytics", destination: "/modules/reports", permanent: true },
+        ];
+      },
       async rewrites() { return [{ source: "/app", destination: "/prototype" }]; },
     };
 

@@ -12,7 +12,7 @@ import { Applications } from "../../suite/applications";
 import { BrandingSettings,IntegrationsSettings,SecuritySettings,AuditSettings } from "./system";
 
 const sections=[
-  ["org","Organisation and modules",Building2,OrganizationSettings],["apps","Applications",Boxes,()=><Applications embedded/>],["terms","Terminology",Languages,TerminologySettings],
+  ["org","Organisation and officer apps",Building2,OrganizationSettings],["apps","Modules",Boxes,()=><Applications embedded/>],["terms","Terminology",Languages,TerminologySettings],
   ["sites","Sites",MapPin,SitesSettings],["users","Users",Users,UsersSettings],["roles","Roles and permissions",ShieldCheck,PermissionsSettings],
   ["channels","Communications",MessagesSquare,ChannelsSettings],["devices","Sessions and devices",Smartphone,DevicesSettings],
   ["forms","Forms",ClipboardList,FormsSettings],["categories","Incident categories",Tags,CategoriesSettings],
