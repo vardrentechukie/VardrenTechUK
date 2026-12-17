@@ -28,7 +28,7 @@ export function staffMayPost(channel: Pick<ChatChannelRow, "access" | "posting" 
 }
 
 export type MessageRow = {
-  id: string; organization_id: string; seq: number; created_at: string; kind: string; priority: string; body: string; reply_to: string | null; mentions: string[];
+  id: string; organization_id: string; channel_id: string; seq: number; created_at: string; kind: string; priority: string; body: string; reply_to: string | null; mentions: string[];
   file: unknown; visibility: "internal" | "shared"; sender_kind: "staff" | "client" | "system"; sender_user_id: string | null;
   sender_client_id: string | null; sender_label: string | null; edited_at: string | null; edit_count: number; withdrawn_at: string | null;
 };
@@ -82,4 +82,26 @@ export function sendProblem(input: { kind: string; priority: string; visibility:
   if (input.priority === "critical" && !lead) return "Only supervisors and control can send critical messages.";
   if (input.visibility === "shared" && !lead) return "Only supervisors and control can share a message with a client.";
   return null;
+}
+
+export type NotifySetting = "all" | "mentions" | "urgent" | "none";
+/** Most staff messages a person may send in a minute. Stops a stuck device or script flooding a channel. */
+export const SEND_LIMIT_PER_MINUTE = 30;
+/**
+ * Whether a push alert should reach a member, given their setting for the channel. Critical messages and broadcasts always get through.
+ * Push is only attempted for urgent, critical, broadcast or mentioning messages, so "all" and "urgent" differ only for mentions.
+ */
+export function pushWanted(setting: NotifySetting | null | undefined, message: { priority: string; kind: string; mentioned: boolean }): boolean {
+  if (message.priority === "critical" || message.kind === "broadcast" || message.kind === "alert") return true;
+  switch (setting ?? "all") {
+    case "none": return false;
+    case "urgent": return message.priority === "urgent";
+    case "mentions": return message.mentioned;
+    default: return message.priority === "urgent" || message.mentioned;
+  }
+}
+/** Search text is trimmed and length-limited; anything shorter than two characters is not searched. */
+export function searchTerm(input: string): string | null {
+  const term = input.trim().replace(/\s+/g, " ").slice(0, 100);
+  return term.length >= 2 ? term : null;
 }

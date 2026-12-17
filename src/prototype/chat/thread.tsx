@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { ArrowLeft, Check, Clock, CornerUpLeft, Megaphone, MoreHorizontal, Pencil, Pin, PinOff, RefreshCcw, ShieldAlert, SmilePlus, Trash2, TriangleAlert, Eye, EyeOff, Users } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Check, Clock, CornerUpLeft, Megaphone, MoreHorizontal, Pencil, Pin, PinOff, RefreshCcw, ShieldAlert, SmilePlus, Trash2, TriangleAlert, Eye, EyeOff, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,24 @@ function rowsOf(messages: ChatMessage[], pending: Pending[]): Row[] {
   return rows;
 }
 
+const notifyOptions: { id: NonNullable<ChatChannel["notify"]>; label: string }[] = [
+  { id: "all", label: "Urgent messages and mentions" }, { id: "urgent", label: "Urgent messages only" }, { id: "mentions", label: "Mentions only" }, { id: "none", label: "Nothing" },
+];
+
+/** Push alerts for this conversation. Emergency alerts, critical messages and broadcasts always get through, whatever is chosen here. */
+function NotifyMenu({ channel, onChoose }: { channel: ChatChannel; onChoose: (setting: NonNullable<ChatChannel["notify"]>) => void }) {
+  const current = channel.notify ?? "all";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={`Notifications for this conversation: ${notifyOptions.find((item) => item.id === current)?.label}`}>{current === "none" ? <BellOff /> : <Bell />}</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {notifyOptions.map((item) => <DropdownMenuItem key={item.id} onSelect={() => onChoose(item.id)}>{item.id === current && <Check size={14} aria-hidden />}{item.label}</DropdownMenuItem>)}
+        <p className="px-2 py-1.5 text-xs text-fg-muted">Emergency alerts and broadcasts always notify.</p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function Thread({ channel, messages, pending, hasMore, canLead, isClientSide = false, onBack, onOlder, onReply, onEdit, onAct, onRetry, onDiscard, onDetails }: {
   channel: ChatChannel; messages: ChatMessage[]; pending: Pending[]; hasMore: boolean; canLead: boolean; isClientSide?: boolean; onBack?: () => void; onOlder: () => void;
   onReply: (message: ChatMessage) => void; onEdit: (message: ChatMessage) => void; onAct: (action: string, input: Record<string, unknown>) => void; onRetry: (id: string) => void; onDiscard: (id: string) => void; onDetails?: () => void;
@@ -45,6 +63,7 @@ export function Thread({ channel, messages, pending, hasMore, canLead, isClientS
         {onBack && <Button size="icon-sm" variant="ghost" aria-label="Back to conversations" onClick={onBack}><ArrowLeft /></Button>}
         <ChannelIcon channel={channel} />
         <div className="min-w-0 flex-1"><h2 className="truncate text-md font-semibold text-fg">{channel.name}</h2><p className="truncate text-xs text-fg-muted">{channel.kind === "client" ? "Shared with the client" : channel.kind === "incident" ? `Incident ${channel.incidentRef ?? ""}` : channel.restricted ? "Restricted to supervisors and control" : "Team conversation"}</p></div>
+        {channel.kind !== "client" && <NotifyMenu channel={channel} onChoose={(setting) => onAct("chat.notify", { channelId: channel.id, setting })} />}
         {onDetails && <Button size="icon-sm" variant="ghost" aria-label="Conversation details" onClick={onDetails}><MoreHorizontal /></Button>}
       </header>
       {pinned.length > 0 && (

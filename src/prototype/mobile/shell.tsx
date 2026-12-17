@@ -10,6 +10,7 @@ import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
 import { useVardren, D } from "../store";
 import { screens } from "./screens";
+import { useChatUnread } from "../chat/use-unread";
 
 /** Which of the four primary tabs a root screen belongs to. Anything not a record or chat lives under More. */
 const recordRoots = new Set(["records-hub", "incidents", "notebook", "records", "persons", "vehicles", "occurrence", "evidence", "intel", "exclusions", "cases", "property", "forms"]);
@@ -24,6 +25,7 @@ export function MobileApp() {
   const scroller = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [s.screen]);
   const unread = s.notifications.filter((n) => !n.read).length;
+  const chatUnread = useChatUnread();
 
   const quick = [
     { label: "Notebook entry", Icon: NotebookPen, go: () => s.nav.push("notebook-new"), show: true },
@@ -44,7 +46,7 @@ export function MobileApp() {
         <Screen key={`${s.stack.length}-${s.screen.name}-${JSON.stringify(s.screen.params ?? {})}`} />
       </div>
       {!(s.screen.name === "app" && s.screen.params?.mode === "new") && <BottomNav
-        active={tabFor(root)} activityCount={s.sync.length + unread}
+        active={tabFor(root)} activityCount={s.sync.length + unread} chatUnread={chatUnread}
         onChange={(t) => (t === "create" ? setCreateOpen(true) : s.nav.reset(t))}
       />}
 
