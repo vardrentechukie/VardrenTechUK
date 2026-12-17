@@ -258,3 +258,32 @@ export const sidebarAreas: { id: string; label: string | null; apps: AppId[] }[]
 
 /** Shorter names for the sidebar, where space is tight. The application keeps its full name on its own pages. */
 export const sidebarNames: Partial<Record<AppId, string>> = { workplace: "My work", communications: "Messages", command: "Control room", operations: "Incidents and records", patrols: "Patrols", hr: "People", compliance: "Compliance", clients: "Clients and sites", portal: "Client portal", documents: "Documents", analytics: "Reports", admin: "Settings" };
+
+/**
+ * Applications that share one sidebar entry and one side rail. The first member is the lead: the entry opens on it.
+ * Each member keeps its own id, URL, permissions and plan entitlement, so links and access are unchanged.
+ */
+export const destinations: { id: AppId; label: string; members: readonly AppId[] }[] = [
+  { id: "command", label: "Control room", members: ["command", "patrols"] },
+  { id: "operations", label: "Incidents and records", members: ["operations", "evidence"] },
+  { id: "hr", label: "People", members: ["hr", "recruitment"] },
+  { id: "clients", label: "Clients and sites", members: ["clients", "portal"] },
+  { id: "documents", label: "Library", members: ["documents", "assets"] },
+];
+export const destinationOf = (id: string) => destinations.find((entry) => entry.members.includes(id as AppId));
+/** The applications of the same destination that this person can open, lead first. An application on its own returns just itself. */
+export function destinationApps<T extends { id: string }>(app: T, available: readonly T[]): T[] {
+  const group = destinationOf(app.id);
+  if (!group) return [app];
+  const list = group.members.flatMap((id) => available.filter((entry) => entry.id === id));
+  return list.length ? list : [app];
+}
+/** True when the sidebar should leave this application out because its destination's lead application is shown instead. */
+export const foldedIntoLead = (id: string, available: readonly { id: string }[]) => {
+  const group = destinationOf(id);
+  if (!group) return false;
+  const lead = group.members.find((member) => available.some((entry) => entry.id === member));
+  return !!lead && lead !== id;
+};
+/** The name to show for an application in the sidebar, top bar and Theo: its destination's name when it shares one. */
+export const destinationLabel = (id: AppId, fallback: string) => destinationOf(id)?.label ?? sidebarNames[id] ?? fallback;

@@ -26,16 +26,27 @@ export type Go = (target: { collection?: string; view?: string; statuses?: strin
 
 const toneText: Record<string, string> = { neutral: "text-fg", warning: "text-warning-text", critical: "text-critical-text", success: "text-success-text" };
 
+/** Figures that are zero are not a worry, so a warning or critical colour only shows when there is something to act on. */
+const effectiveTone = (tile: Tile) => (tile.tone === "warning" || tile.tone === "critical") && Number(tile.value) === 0 ? "neutral" : tile.tone ?? "neutral";
+const attentionRank = (tile: Tile) => { const tone = effectiveTone(tile); return tone === "critical" ? 0 : tone === "warning" ? 1 : 2; };
+
 export function Tiles({ app, go, title, sub }: { app: string; go: Go; title: string; sub?: string }) {
   const { data, error, loading } = useLoad<{ tiles: Tile[] }>(() => suite("suite.dashboard", { app }), app);
+  const tiles = [...(data?.tiles ?? [])].sort((a, b) => attentionRank(a) - attentionRank(b));
+  const attention = tiles.filter((tile) => attentionRank(tile) < 2).length;
   return (
     <Page title={title} sub={sub}>
-      {error ? <EmptyState title="The overview could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : !data?.tiles.length ? <EmptyState title="Nothing to summarise yet" body="Figures appear here as records are added." /> :
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{data.tiles.map((tile) => (
-          <button key={tile.label} type="button" disabled={!tile.to} onClick={() => tile.to && go(tile.to)} className="grid gap-1 rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors enabled:hover:bg-surface-hover">
-            <span className="text-sm text-fg-secondary">{tile.label}</span>
-            <span className={cn("text-2xl font-semibold tabular-nums", toneText[tile.tone ?? "neutral"])}>{tile.value}</span>
-          </button>))}</div>}
+      {error ? <EmptyState title="The overview could not be loaded" body={error} /> : loading && !data ? <p className="text-sm text-fg-muted">Loading…</p> : !tiles.length ? <EmptyState title="Nothing to summarise yet" body="Figures appear here as records are added." /> : (
+        <>
+          <p className={cn("text-sm", attention ? "font-medium text-warning-text" : "text-fg-secondary")}>{attention ? `${attention} ${attention === 1 ? "figure needs" : "figures need"} attention` : "Nothing needs attention."}</p>
+          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface-raised sm:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Figures">
+            {tiles.map((tile) => (
+              <button key={tile.label} type="button" disabled={!tile.to} onClick={() => tile.to && go(tile.to)} className="grid min-w-0 gap-0.5 border-b border-r border-border px-4 py-3 text-left transition-colors enabled:hover:bg-surface-hover">
+                <span className="truncate text-xs text-fg-secondary">{tile.label}</span>
+                <span className={cn("text-xl font-semibold tabular-nums", toneText[effectiveTone(tile)])}>{tile.value}</span>
+              </button>))}
+          </div>
+        </>)}
     </Page>
   );
 }

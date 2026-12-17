@@ -20,6 +20,14 @@ Theo is for administrators, schedulers and payroll officers. This is the `ai.the
 
 There is no Theo backend yet. The panel asks `theo.status`, which reports that Theo is not switched on, and shows that honestly with the input disabled. The Gemini integration, tool registry, approvals, audit logging and usage limits are separate work. Before live customer data goes to Gemini, settle the processing route (see the Gemini data-terms memo: Vertex AI on a UK or EU regional endpoint).
 
+## Shared sidebar entries (second change)
+
+Five pairs of applications now share one sidebar entry and one side rail (`destinations` in `src/config/suite/apps.ts`): Control room (Command, Patrols), Incidents and records (Operations, Evidence), People (HR, Recruitment), Clients and sites (Clients, Client portal) and Library (Documents, Assets). The rail lists the lead application's groups, then each other member under its own name.
+
+This is a presentation change only. Every application keeps its id, URL (`/<company>/<application>/<section>`), permissions, plan entitlement and data, so no links break and nothing needs redirecting. Someone who can open only a secondary member (for example Patrols without Command) still gets a sidebar entry for it.
+
+Overview pages (`Tiles`) now put figures that need action first, show zero counts without warning colours, and say plainly when nothing needs attention.
+
 ## Not changed
 
-Merging applications (for example Command with Patrols) and removing duplicate pages (timesheets in three places, site documents in two) are not part of this change. They alter URLs and entitlements and need a separate decision.
+Duplicate pages (timesheets in Workforce, Payroll and My Workplace; site documents in Clients and Documents) stay, because each copy is reached by people with different permissions: removing one would lock those people out. The grouped rails make the duplicates easier to find, and a proper fix needs a permissions decision. The Operations overview is still the legacy page. On desktop, Notifications and Profile still switch to the phone layout.
