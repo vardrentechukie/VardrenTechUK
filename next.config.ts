@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { privatePathPatterns } from "./src/config/routes";
 
 /** VARDREN_STATIC_EXPORT=1 builds a static, relative-path preview (out/) for sharing. */
 const isExport = process.env.VARDREN_STATIC_EXPORT === "1";
@@ -30,6 +31,9 @@ const nextConfig: NextConfig = isExport
       async headers() {
         return [
           { source: "/:path*", headers: securityHeaders },
+          // Signed-in areas: never stored by browsers, service workers or shared caches.
+          ...privatePathPatterns.map((path) => ({ source: `${path}/:path*`, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+          { source: "/login", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
           { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
           { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }] },
         ];
@@ -48,7 +52,14 @@ const nextConfig: NextConfig = isExport
           { source: "/modules/analytics", destination: "/modules/reports", permanent: true },
         ];
       },
-      async rewrites() { return [{ source: "/app", destination: "/prototype" }]; },
+      // /login and the signed-in /company workspace use the same application as /app. Their addresses stay as typed; the page reads them.
+      async rewrites() {
+        return {
+          beforeFiles: [{ source: "/login", destination: "/prototype" }, { source: "/company", destination: "/prototype" }, { source: "/company/:path*", destination: "/prototype" }],
+          afterFiles: [{ source: "/app", destination: "/prototype" }],
+          fallback: [],
+        };
+      },
     };
 
 export default nextConfig;
