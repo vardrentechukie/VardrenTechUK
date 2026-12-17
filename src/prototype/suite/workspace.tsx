@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/patterns/states";
 import { toast } from "@/components/ui/toast";
 import { useInstall } from "@/components/providers/pwa";
 import { cn } from "@/lib/utils";
-import { companyFromLocation } from "@/domain/tenant-address";
+import { locate, placeAddress, workspaceEntryPaths, type Place } from "./location";
 import { destinationApps, destinationLabel, destinationOf, entryNav, foldedIntoLead, navGroups, orderedNav, sidebarAreas } from "@/config/suite/apps";
 import type { App, AppId, NavItem } from "@/config/suite/types";
 import { requestCreate } from "./intent";
@@ -29,22 +29,11 @@ import { iconFor } from "./icons";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
 export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
-type Place = { app: string | null; nav: string };
 type NavTo = (app: string | null, nav?: string) => void;
 
-/** The company's address for the current page, e.g. "/acme", so each application can have its own link. */
-function basePath() {
-  if (typeof window === "undefined") return null;
-  const slug = companyFromLocation(window.location.pathname, window.location.search);
-  return slug && window.location.pathname.split("/").filter(Boolean)[0] === slug ? `/${slug}` : null;
-}
-function readPlace(): Place {
-  if (typeof window === "undefined") return { app: null, nav: "" };
-  const base = basePath();
-  if (!base) return { app: null, nav: "" };
-  const parts = window.location.pathname.slice(base.length).split("/").filter(Boolean);
-  return { app: parts[0] ?? null, nav: parts[1] ?? "" };
-}
+/** Where the workspace is for the current page address: /company/<application>/<section>, or a company's own address. */
+function basePath() { return typeof window === "undefined" ? null : locate(window.location.pathname, window.location.search).base; }
+function readPlace(): Place { return typeof window === "undefined" ? { app: null, nav: "" } : locate(window.location.pathname, window.location.search).place; }
 
 export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLegacy: LegacyRenderer; openMobile: (screen: string) => void; chrome: Chrome }) {
   const { data, error, loading, reload } = useLoad<SuiteApps>(() => suite("suite.apps"), "apps");
@@ -54,6 +43,9 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const [search, setSearch] = React.useState<{ open: boolean; q: string }>({ open: false, q: "" });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the current place from the URL after hydration and on back/forward
   React.useEffect(() => { setPlace(readPlace()); const onPop = () => setPlace(readPlace()); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, []);
+  // Signed in on /login, /prototype or /app: move to /company so every page has an address that can be bookmarked and refreshed.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the new address once after the move
+  React.useEffect(() => { if (workspaceEntryPaths.includes(window.location.pathname)) { window.history.replaceState(null, "", "/company"); setPlace(readPlace()); } }, []);
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearch({ open: true, q: "" }); } };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
@@ -65,7 +57,7 @@ export function SuiteWorkspace({ renderLegacy, openMobile, chrome }: { renderLeg
   const go = React.useCallback<NavTo>((app, nav = "") => {
     setPlace({ app, nav }); setSheet(""); setSearch((current) => ({ ...current, open: false }));
     const base = basePath();
-    if (base) window.history.pushState(null, "", app ? `${base}/${app}${nav ? `/${nav}` : ""}` : base);
+    if (base) window.history.pushState(null, "", placeAddress(base, app, nav));
   }, []);
 
   if (error) return <div className="grid h-full place-items-center p-6"><EmptyState title="The workspace could not be loaded" body={error} action={<Button onClick={reload}>Try again</Button>} /></div>;
