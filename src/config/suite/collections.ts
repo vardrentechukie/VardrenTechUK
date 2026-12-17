@@ -94,7 +94,7 @@ export const collections: Collection[] = [
 
   { id: "policy-acknowledgements", app: "hr", label: "Acknowledgement", plural: "Acknowledgements", prefix: "ACK", sensitivity: "standard", read: ["hr.manage"], write: ["hr.manage"], self: true, selfCreate: true, employee: "required",
     statuses: st([["acknowledged", "Acknowledged", "success"]]), initial: "acknowledged", locked: ["acknowledged"], title: ["policy", "version"], columns: ["policy", "version", "acknowledgedAt"],
-    fields: [text("policy", "Policy", true), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
+    fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
 
   { id: "hr-requests", app: "hr", label: "HR request", plural: "HR requests", prefix: "HRQ", sensitivity: "hr", read: ["hr.manage"], write: manageHr, self: true, selfCreate: true, employee: "required",
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
