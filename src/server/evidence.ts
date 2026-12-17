@@ -6,6 +6,7 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import type { Evidence } from "@/services/mock/data/ops";
 import { requireCapability, requireApproval, can, type Context } from "./context";
 import { HttpError } from "./auth-session";
+import { matchesDeclaredType } from "@/domain/file-signature";
 
 type Row = Database["public"]["Tables"]["evidence_items"]["Row"];
 const reference = z.string().min(2).max(160);
@@ -45,9 +46,16 @@ export async function custody(ctx: Context, item: Row, action: string) {
 export async function evidenceList(ctx: Context) {
   requireCapability(ctx,"evidence");
   if(ctx.settings.disabledApps.includes("evidence"))throw new HttpError(403,"Evidence is disabled.");
-  const { data, error } = await ctx.db.from("evidence_items").select("*").eq("organization_id",ctx.organization.id).order("created_at",{ascending:false}).limit(1000);
-  if (error) throw new Error("Could not load evidence.");
-  return (data ?? []).filter((row) => (!row.site_id||ctx.sites.some((site)=>site.id===row.site_id))&&(!row.categories.includes("Medical") || can(ctx,"medical.firstaid") || can(ctx,"medical.clinical"))).map((row) => evidenceFrom(row));
+  // Every item, in stable pages: a single capped query would hide the oldest items once a company passes 1000.
+  const data: Row[] = [];
+  for (let page = 0; ; page += 1) {
+    const { data: batch, error } = await ctx.db.from("evidence_items").select("*").eq("organization_id",ctx.organization.id).order("created_at",{ascending:false}).order("id").range(page * 500, page * 500 + 499);
+    if (error) throw new Error("Could not load evidence.");
+    data.push(...((batch ?? []) as Row[]));
+    if ((batch ?? []).length < 500) break;
+    if (page >= 100) throw new Error("There is too much evidence to list at once.");
+  }
+  return data.filter((row) => (!row.site_id||ctx.sites.some((site)=>site.id===row.site_id))&&(!row.categories.includes("Medical") || can(ctx,"medical.firstaid") || can(ctx,"medical.clinical"))).map((row) => evidenceFrom(row));
 }
 
 export async function createEvidence(ctx: Context, input: { file: File; title: string; kind: Evidence["kind"]; siteId: string; incident?: string; categories: string[]; source?:"external-link"; derivedFrom?: string; processing?: string[] }) {
@@ -67,6 +75,7 @@ export async function createEvidence(ctx: Context, input: { file: File; title: s
   }
   const path = ctx.organization.id + "/" + ctx.user.id + "/" + crypto.randomUUID() + "-" + file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
   const bytes = Buffer.from(await file.arrayBuffer());
+  if (!matchesDeclaredType(bytes, file.type)) throw new HttpError(400,"The file contents do not match its type, so it was not stored.");
   const hash = createHash("sha256").update(bytes).digest("hex");
   const { error: uploadError } = await ctx.db.storage.from("vardren-evidence").upload(path, bytes,{ contentType:file.type,upsert:false });
   if (uploadError) throw new Error("The original file could not be uploaded.");

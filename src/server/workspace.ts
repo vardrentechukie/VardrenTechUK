@@ -3,7 +3,7 @@ import { appOrigin, sendTemplate } from "./email";
 import { emailBrandFor } from "./brand";
 import { isCompanyAddress } from "@/domain/tenant-address";
 import {notifyOrganization} from "./notifications";
-import { chatAction } from "./chat";
+import { chatAction, dbOf } from "./chat";
 import { brandAction } from "./brand";
 import { randomBytes } from "node:crypto";
 import { accessAction } from "./secure-access";
@@ -59,6 +59,25 @@ export async function incidentList(ctx: Context) {
   const { data, error } = await ctx.db.from("incidents").select("details, category, reported_by, site_id").eq("organization_id", ctx.organization.id).order("created_at", { ascending: false }).limit(1000);
   check(error);
   return (data ?? []).filter((item)=>ctx.sites.some((site)=>site.id===item.site_id)).filter((item) => !ctx.settings.restrictedCategories.includes(item.category) || item.reported_by === ctx.user.id || can(ctx, "ops.supervise")).map((item) => item.details as Incident);
+}
+
+/** Earlier versions of an incident or notebook entry, newest first, for people who may read the record as it stands. */
+export async function recordRevisions(ctx: Context, input: unknown) {
+  const body=z.object({type:z.enum(["incident","notebook"]),reference:z.string().min(1).max(160)}).parse(input);
+  if(body.type==="incident"){
+    if(ctx.settings.disabledApps.includes("incidents"))throw new HttpError(403,"Incident management is disabled.");
+    const {data:row,error}=await ctx.db.from("incidents").select("id,category,reported_by,site_id").eq("organization_id",ctx.organization.id).eq("reference",body.reference).maybeSingle();
+    check(error);
+    if(!row||!ctx.sites.some((site)=>site.id===row.site_id)||(ctx.settings.restrictedCategories.includes(row.category)&&row.reported_by!==ctx.user.id&&!can(ctx,"ops.supervise")))throw new HttpError(404,"Incident not found.");
+  }else{
+    const {data:row,error}=await ctx.db.from("operational_records").select("id,payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","notebook").eq("reference",body.reference).maybeSingle();
+    check(error);
+    if(!row||!canReadRecord(ctx,"notebook",row.payload as Record<string,unknown>,row.created_by)||(row.created_by!==ctx.user.id&&!isSupervisorOrCommand(ctx)))throw new HttpError(404,"Notebook entry not found.");
+  }
+  const {data:revisions,error:revisionError}=await dbOf(ctx).from("record_revisions").select("revision,changed_at,previous").eq("organization_id",ctx.organization.id).eq("record_type",body.type==="incident"?"incidents":"notebook").eq("reference",body.reference).order("revision",{ascending:false}).limit(200);
+  check(revisionError);
+  await audit(ctx,"Record history viewed",body.type,body.reference);
+  return ((revisions??[]) as {revision:number;changed_at:string;previous:Record<string,unknown>}[]).map((item)=>({revision:item.revision,replacedAt:item.changed_at,previous:body.type==="incident"?item.previous.details:item.previous.payload}));
 }
 
 export async function bootstrap(headers: Headers, organizationId?: string) {
@@ -340,6 +359,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
         return [{id:version.id,archivedAt:version.archived_at,snapshot:parsed.data}];
       });
     }
+    case "records.revisions": return recordRevisions(ctx, input);
     case "handovers.accept": {
       requireCapability(ctx,"ops.core");
       const reference=z.string().min(2).max(160).parse(input);

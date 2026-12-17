@@ -37,6 +37,7 @@ test.before(async () => {
 });
 test.after(async () => {
   if (!pool) return;
+  // audit_events is append-only: its rows go with the company when the organisation row is deleted below.
   for (const org of [A, B]) {
     await pool.query("delete from public.suite_records where organization_id=$1", [org]);
     await pool.query("delete from public.suite_counters where organization_id=$1", [org]);
@@ -44,7 +45,6 @@ test.after(async () => {
     await pool.query("delete from public.employees where organization_id=$1", [org]);
     await pool.query("delete from public.sites where organization_id=$1", [org]);
     await pool.query("delete from public.organization_members where organization_id=$1", [org]);
-    await pool.query("delete from public.audit_events where organization_id=$1", [org]);
     await pool.query("delete from public.organizations where id=$1", [org]);
   }
   await pool.query("delete from public.profiles where id = any($1)", [[userA, userB]]);

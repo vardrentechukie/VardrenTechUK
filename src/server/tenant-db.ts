@@ -20,6 +20,7 @@ import { databaseTls } from "@/lib/local-auth/core";
 
 export const tableGroups = {
   suite: ["suite_records", "suite_record_history", "suite_counters", "employees", "employee_private"],
+  evidence: ["evidence_items", "evidence_custody_events", "evidence_shares"],
 } as const satisfies Record<string, readonly string[]>;
 const functions: Record<string, { group: keyof typeof tableGroups; args: string[] }> = {
   suite_next_reference: { group: "suite", args: ["p_organization_id", "p_collection", "p_prefix"] },
