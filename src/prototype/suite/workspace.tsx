@@ -27,6 +27,7 @@ import { TodayView } from "./today-page";
 import { TheoBubble } from "./theo";
 import { iconFor } from "./icons";
 import { Applications } from "./applications";
+import { PeopleReport } from "./people-report";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
 export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
@@ -349,7 +350,7 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp, overview }: { app: 
     case "timesheets": return <Timesheets />;
     case "payroll-review": return <PayrollReview />;
     case "my-profile": return <MyProfile />;
-    case "reporting": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
+    case "reporting": return <PeopleReport />;
     case "analytics-workforce": return <Tiles sources={[{ id: "workforce", go: inApp }]} title="Workforce analytics" />;
     case "analytics-hr": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR analytics" />;
     case "analytics-compliance": return <Tiles sources={[{ id: "compliance", go: inApp }]} title="Compliance analytics" />;
