@@ -30,7 +30,7 @@ test("every application's side rail lists each section once and loses none", () 
   for (const app of apps) {
     const flat = orderedNav(app).map((item) => item.id);
     assert.equal(new Set(flat).size, flat.length, `${app.id} lists a section twice`);
-    assert.deepEqual([...flat].sort(), app.nav.map((item) => item.id).sort(), `${app.id} loses or invents a section`);
+    assert.deepEqual([...flat].sort(), app.nav.filter((item) => !item.hidden).map((item) => item.id).sort(), `${app.id} loses or invents a section`);
     assert.equal(entryNav(app), flat[0]);
   }
 });

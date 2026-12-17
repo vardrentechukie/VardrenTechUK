@@ -1,8 +1,13 @@
-import type { App, AppGroup, AppId, NavItem } from "./types";
+import type { App, AppGroup, AppId, NavItem, NavRedirect } from "./types";
 
 const c = (id: string, label: string, collection: string, extra: { statuses?: readonly string[] } = {}) => ({ id, label, kind: "collection" as const, collection, ...extra });
 const l = (id: string, label: string, section: string, tab?: string, needs?: App["nav"][number]["needs"]) => ({ id, label, kind: "legacy" as const, section, tab, needs });
 const v = (id: string, label: string, view: string, needs?: App["nav"][number]["needs"]) => ({ id, label, kind: "view" as const, view, needs });
+
+/** Folds a section into another: it leaves the side rail and search, and its address redirects. */
+/** A filtered list that now lives behind a status filter on its parent page. It leaves the rail, but figures that link to the filtered list still open it. */
+const tucked = <T extends NavItem>(item: T): T => ({ ...item, hidden: true });
+const folded = <T extends NavItem>(item: T, app: AppId, nav: string): T => ({ ...item, hidden: true, redirect: { app, nav } });
 
 export const groupLabels: Record<AppGroup, string> = { security: "Security operations", people: "People and workforce", business: "Business management" };
 
@@ -17,7 +22,7 @@ export const apps: App[] = [
     l("occurrence", "Occurrence book", "Daily occurrence"),
     l("statements", "Statements", "Records", "statement"),
     l("handover", "Handover", "Control", "handover"),
-    { id: "notebook", label: "Pocket notebook", kind: "mobile", screen: "notebook" },
+    folded({ id: "notebook", label: "Pocket notebook", kind: "mobile", screen: "notebook" }, "operations", "occurrence"),
     l("medical", "Medical reports", "Records", "medical", ["medical.firstaid", "medical.clinical"]),
     c("safeguarding", "Safeguarding", "safeguarding"),
     c("property", "Property register", "property"),
@@ -35,7 +40,7 @@ export const apps: App[] = [
     l("briefings", "Briefings", "Control", "briefing"),
     c("major", "Major incidents", "major-incidents"),
     l("emergency", "Emergency activations", "Control", "emergency"),
-    l("handover", "Controller handover", "Control", "handover"),
+    folded(l("handover", "Controller handover", "Control", "handover"), "operations", "handover"),
   ] },
   { id: "intelligence", name: "Intelligence", group: "security", icon: "Eye", description: "Intelligence reports, persons, vehicles, exclusions, warning markers and briefings.", needs: ["intel.read"], nav: [
     v("overview", "Overview", "dashboard"),
@@ -55,7 +60,7 @@ export const apps: App[] = [
   { id: "patrols", name: "Patrols & Response", group: "security", icon: "Route", description: "Routes, checkpoints, schedules, active patrols, response jobs and keyholding.", needs: ["ops.core"], nav: [
     v("overview", "Overview", "dashboard"),
     c("runs", "Active patrols", "patrol-runs"),
-    c("exceptions", "Missed checkpoints", "patrol-runs", { statuses: ["exceptions", "missed", "aborted"] }),
+    tucked(c("exceptions", "Missed checkpoints", "patrol-runs", { statuses: ["exceptions", "missed", "aborted"] })),
     c("jobs", "Response jobs", "response-jobs"),
     c("routes", "Patrol routes", "patrol-routes"),
     c("schedules", "Patrol schedules", "patrol-schedules"),
@@ -81,10 +86,10 @@ export const apps: App[] = [
     c("performance", "Performance", "performance-reviews"),
     c("health", "Occupational health", "occupational-health"),
     c("benefits", "Benefits", "benefits"),
-    c("policies", "Policies", "policies"),
+    folded(c("policies", "Policies", "policies"), "documents", "policies"),
     c("requests", "HR requests", "hr-requests"),
     c("offboarding", "Offboarding", "offboarding"),
-    v("reporting", "HR reporting", "reporting"),
+    folded(v("reporting", "HR reporting", "reporting"), "hr", "overview"),
   ] },
   { id: "workforce", name: "Workforce", group: "people", icon: "CalendarClock", description: "Rostering, open shifts, availability, time and attendance, timesheets and coverage.", needs: ["workforce.read"], nav: [
     v("today", "Today", "today"),
@@ -99,7 +104,7 @@ export const apps: App[] = [
     c("availability", "Availability", "availability"),
     c("templates", "Shift templates", "shift-templates"),
     c("overtime", "Overtime", "overtime"),
-    v("exceptions", "Exceptions", "attendance-exceptions"),
+    tucked(v("exceptions", "Exceptions", "attendance-exceptions")),
     c("working-time", "Working time exceptions", "working-time-exceptions"),
     v("costs", "Labour costs", "labour-costs", ["payroll.manage", "workforce.manage"]),
   ] },
@@ -115,7 +120,7 @@ export const apps: App[] = [
     c("learning", "Learning", "learning-modules"),
     c("competency", "Competency", "competencies"),
     c("inductions", "Site inductions", "site-inductions"),
-    v("audit", "Audit preparation", "compliance-audit"),
+    folded(v("audit", "Audit preparation", "compliance-audit"), "compliance", "matrix"),
   ] },
   { id: "recruitment", name: "Recruitment", group: "people", icon: "UserPlus", description: "Vacancies, applicants, interviews, offers and conversion to employee records.", needs: ["recruitment"], nav: [
     v("overview", "Overview", "dashboard"),
@@ -124,7 +129,7 @@ export const apps: App[] = [
     c("applicants", "Applicants", "applicants"),
     c("interviews", "Interviews", "interviews"),
     c("offers", "Offers", "offers"),
-    c("pool", "Talent pool", "applicants", { statuses: ["talent-pool"] }),
+    tucked(c("pool", "Talent pool", "applicants", { statuses: ["talent-pool"] })),
   ] },
   { id: "workplace", name: "My Workplace", group: "people", icon: "Briefcase", description: "Your shifts, leave, absence, payslips, training, documents and HR requests.", needs: [], nav: [
     v("shifts", "My calendar", "my-calendar"),
@@ -138,7 +143,7 @@ export const apps: App[] = [
     c("expenses", "Expenses", "expenses"),
     c("training", "My training", "training-records"),
     c("licences", "My licences", "licences"),
-    c("policies", "Policies", "policies"),
+    folded(c("policies", "Policies", "policies"), "documents", "policies"),
     c("requests", "HR requests", "hr-requests"),
     v("profile", "My profile", "my-profile"),
   ] },
@@ -146,30 +151,30 @@ export const apps: App[] = [
     v("overview", "Overview", "dashboard"),
     c("periods", "Pay periods", "pay-periods"),
     v("review", "Payroll review", "payroll-review"),
-    c("timesheets", "Timesheets", "timesheets"),
+    folded(c("timesheets", "Timesheets", "timesheets"), "workforce", "timesheets"),
     c("rates", "Pay rates", "pay-rates"),
     c("exports", "Payroll export", "payroll-exports"),
-    c("overtime", "Overtime", "overtime"),
+    folded(c("overtime", "Overtime", "overtime"), "workforce", "overtime"),
     c("allowances", "Allowances", "allowances"),
     c("expenses", "Expenses", "expenses"),
     c("deductions", "Deductions", "deductions"),
     c("payslips", "Payslips", "payslips"),
-    v("costs", "Labour costing", "labour-costs"),
+    folded(v("costs", "Labour costing", "labour-costs"), "workforce", "costs"),
   ] },
 
   { id: "clients", name: "Clients & Sites", group: "business", icon: "Building2", description: "Clients, contracts, sites, assignment instructions, risk assessments and service levels.", needs: ["clients.read"], nav: [
     v("overview", "Overview", "dashboard"),
     c("clients", "Clients", "clients"),
     v("sites", "Sites", "sites"),
-    c("instructions", "Assignment instructions", "assignment-instructions"),
-    c("risk", "Risk assessments", "risk-assessments"),
+    folded(c("instructions", "Assignment instructions", "assignment-instructions"), "documents", "instructions"),
+    folded(c("risk", "Risk assessments", "risk-assessments"), "documents", "risk"),
     c("contracts", "Contracts", "client-contracts"),
     c("contacts", "Client contacts", "client-contacts"),
-    c("emergency", "Emergency procedures", "emergency-procedures"),
+    folded(c("emergency", "Emergency procedures", "emergency-procedures"), "documents", "emergency"),
     c("performance", "Service levels", "service-levels"),
   ] },
   { id: "assets", name: "Assets", group: "business", icon: "Package", description: "Radios, cameras, phones, uniforms, keys and vehicles: issue, return, inspection and maintenance.", needs: ["ops.core"], nav: [
-    v("overview", "Overview", "dashboard"),
+    folded(v("overview", "Overview", "dashboard"), "assets", "register"),
     c("register", "Asset register", "assets"),
     c("inspections", "Inspections", "asset-inspections"),
     c("maintenance", "Maintenance", "asset-maintenance"),
@@ -185,9 +190,9 @@ export const apps: App[] = [
   { id: "analytics", name: "Analytics", group: "business", icon: "BarChart3", description: "Operations, workforce, HR, recruitment, compliance, payroll and client reporting.", needs: ["reports", "ops.supervise"], nav: [
     v("overview", "Business overview", "dashboard"),
     l("operations", "Operational insights", "Insights"),
-    v("workforce", "Workforce", "analytics-workforce", ["workforce.read"]),
-    v("hr", "HR", "analytics-hr", ["hr.manage"]),
-    v("compliance", "Compliance", "analytics-compliance", ["compliance.read"]),
+    folded(v("workforce", "Workforce", "analytics-workforce", ["workforce.read"]), "workforce", "overview"),
+    folded(v("hr", "HR", "analytics-hr", ["hr.manage"]), "hr", "overview"),
+    folded(v("compliance", "Compliance", "analytics-compliance", ["compliance.read"]), "compliance", "overview"),
     c("saved", "Saved reports", "report-templates"),
   ] },
   { id: "portal", name: "Client Portal", group: "business", icon: "Handshake", description: "Reports and service performance published to your clients.", needs: ["clients.read"], nav: [
@@ -197,7 +202,7 @@ export const apps: App[] = [
   ] },
   { id: "admin", name: "Administration", group: "business", icon: "Settings2", description: "Organisation, users, permissions, applications, sites, security, devices and audit.", needs: ["admin"], nav: [
     l("settings", "Settings", "Administration"),
-    v("applications", "Applications", "applications"),
+    folded(v("applications", "Applications", "applications"), "admin", "settings"),
   ] },
 ];
 
@@ -230,11 +235,12 @@ const navLayouts: Partial<Record<AppId, Layout>> = {
 export type NavGroup = { label: string | null; items: NavItem[] };
 /** An application's sections in the order and groups shown in the side rail. Only sections the person can open are passed in. */
 export function navGroups(app: Pick<App, "id" | "nav">): NavGroup[] {
+  const nav = app.nav.filter((entry) => !entry.hidden);
   const layout = navLayouts[app.id];
-  if (!layout) return [{ label: null, items: [...app.nav] }];
+  if (!layout) return [{ label: null, items: [...nav] }];
   const placed = new Set<string>();
-  const groups: NavGroup[] = layout.map(([label, ids]) => ({ label, items: ids.flatMap((id) => { const item = app.nav.find((entry) => entry.id === id); if (!item || placed.has(id)) return []; placed.add(id); return [item]; }) }));
-  const rest = app.nav.filter((entry) => !placed.has(entry.id));
+  const groups: NavGroup[] = layout.map(([label, ids]) => ({ label, items: ids.flatMap((id) => { const item = nav.find((entry) => entry.id === id); if (!item || placed.has(id)) return []; placed.add(id); return [item]; }) }));
+  const rest = nav.filter((entry) => !placed.has(entry.id));
   if (rest.length) groups.push({ label: "More", items: [...rest] });
   return groups.filter((group) => group.items.length);
 }
@@ -287,3 +293,40 @@ export const foldedIntoLead = (id: string, available: readonly { id: string }[])
 };
 /** The name to show for an application in the sidebar, top bar and Theo: its destination's name when it shares one. */
 export const destinationLabel = (id: AppId, fallback: string) => destinationOf(id)?.label ?? sidebarNames[id] ?? fallback;
+
+const isOverview = (entry: NavItem) => entry.kind === "view" && entry.view === "dashboard" && !entry.hidden;
+/** The application whose overview stands for a shared destination: the first member this person can open. */
+const overviewLead = (id: string, available: readonly { id: string; nav: readonly NavItem[] }[]) => {
+  const group = destinationOf(id);
+  return group?.members.map((member) => available.find((entry) => entry.id === member)).find((entry) => entry?.nav.some(isOverview));
+};
+/** True when an application's overview is shown by another member of the same destination, so the rail lists only one. */
+export const overviewFolded = (appId: string, entry: NavItem, available: readonly { id: string; nav: readonly NavItem[] }[]) => isOverview(entry) && !!overviewLead(appId, available) && overviewLead(appId, available)?.id !== appId;
+/** The applications whose figures a destination's overview combines. An application outside any destination shows only its own. */
+export const overviewApps = (appId: string, available: readonly { id: string; nav: readonly NavItem[] }[]) => {
+  const group = destinationOf(appId);
+  if (!group) return [appId];
+  const members = group.members.filter((member) => available.some((entry) => entry.id === member && entry.nav.some(isOverview)));
+  return members.length ? members : [appId];
+};
+
+/**
+ * Where a section address really goes. Folded sections and shared overviews redirect to the section that now holds their content,
+ * but only when the person can open that section. Otherwise the original entry stays, so nobody is sent to a page they cannot use.
+ * `available` is the person's own list of applications, already limited to what they may open.
+ */
+export function resolveNav(available: readonly { id: string; nav: readonly NavItem[] }[], appId: string, navId: string): { app: string; nav: string } {
+  let current = { app: appId, nav: navId };
+  for (let hop = 0; hop < 3; hop++) {
+    const app = available.find((entry) => entry.id === current.app);
+    const entry = app?.nav.find((item) => item.id === current.nav);
+    if (!app || !entry) return current;
+    let next: { app: string; nav: string } | null = null;
+    if (entry.redirect) next = { app: entry.redirect.app, nav: entry.redirect.nav };
+    else if (overviewFolded(app.id, entry, available)) { const lead = overviewLead(app.id, available)!; next = { app: lead.id, nav: lead.nav.find(isOverview)!.id }; }
+    if (!next || !available.some((candidate) => candidate.id === next!.app && candidate.nav.some((item) => item.id === next!.nav))) return current;
+    current = next;
+  }
+  return current;
+}
+export type { NavRedirect };
