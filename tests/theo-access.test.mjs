@@ -51,3 +51,19 @@ test("sections missing from a layout still appear under More", () => {
   assert.equal(groups.at(-1).label, "More");
   assert.deepEqual(groups.at(-1).items.map((item) => item.id), ["new-thing"]);
 });
+
+test("applications that share a sidebar entry keep their own ids, and every member exists", async () => {
+  const { destinations, destinationOf, destinationApps, foldedIntoLead, destinationLabel } = await import("../src/config/suite/apps.ts");
+  const ids = new Set(apps.map((app) => app.id));
+  const seen = new Set();
+  for (const group of destinations) for (const id of group.members) { assert.ok(ids.has(id), `${id} is not an application`); assert.ok(!seen.has(id), `${id} is in two destinations`); seen.add(id); }
+  assert.equal(destinationOf("patrols").id, "command");
+  const available = ["command", "patrols", "evidence", "recruitment"].map((id) => ({ id }));
+  assert.deepEqual(destinationApps({ id: "patrols" }, available).map((app) => app.id), ["command", "patrols"]);
+  assert.equal(foldedIntoLead("patrols", available), true);
+  assert.equal(foldedIntoLead("command", available), false);
+  // Someone who can open only Patrols still gets an entry for it, not nothing.
+  assert.equal(foldedIntoLead("patrols", [{ id: "patrols" }]), false);
+  assert.equal(destinationLabel("evidence", "Evidence"), "Incidents and records");
+  assert.equal(destinationLabel("payroll", "Payroll"), "Payroll");
+});
