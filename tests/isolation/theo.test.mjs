@@ -158,7 +158,7 @@ test("each person is offered only the tools their permissions allow", () => {
 
 test("the registry has no tool that approves, executes, runs queries or touches HR cases, vetting, medical or intelligence", () => {
   const names = toolSpecs.map((spec) => spec.name);
-  assert.deepEqual(names.sort(), ["find_cover", "find_employee", "get_labour_costs", "get_leave_balance", "get_roster", "propose_publish_roster", "propose_shift_assignment"]);
+  assert.deepEqual(names.sort(), ["find_cover", "find_employee", "find_vacancy", "get_labour_costs", "get_leave_balance", "get_roster", "propose_interview_questions", "propose_publish_roster", "propose_shift_assignment"]);
   for (const name of names) assert.doesNotMatch(name, /approve|execute|sql|query|exec|vetting|medical|intel|disciplin|grievance|dismiss/);
   const source = readFileSync("src/server/theo/tools.ts", "utf8");
   assert.doesNotMatch(source, /\.from\(["']|database\(\)|process\.env|eval\(|new Function/, "tools reach data only through Vardren's own actions");
@@ -465,4 +465,60 @@ test("there are no browser-reachable or model-reachable routes that execute with
   assert.match(chat, /\.strict\(\)/, "unknown fields in the request are refused");
   const engine = readFileSync("src/server/theo/engine.ts", "utf8");
   assert.doesNotMatch(engine, /executeApproved|decideProposal|claimAction/, "the conversation engine cannot execute proposals");
+});
+
+// ---------------------------------------------------------------- interview question drafts
+const vacancyId = randomUUID();
+const goodQuestions = [
+  { competency: "Communication", question: "Tell us about a time you had to calm a difficult member of the public.", lookFor: "Clear, calm approach and a specific example." },
+  { competency: "Judgement and decision-making", question: "Describe a situation where you had to decide quickly with little information.", lookFor: "Sensible reasoning and escalation." },
+  { competency: "Reliability and integrity", question: "How do you make sure you arrive on time for early shifts?", lookFor: "Planning and accountability." },
+];
+const vacancyRun = (extra = {}) => makeRun({ "suite.get": () => ({ collection: "vacancies", reference: "VAC-1", status: "open", version: 1, site_id: null, data: { title: "Security Officer" } }), ...extra });
+
+test("interview drafts: only people who may recruit and use Theo are offered the tools", () => {
+  const names = (caps) => toolsFor(caps).map((spec) => spec.name);
+  assert.ok(names(capsOf("org-admin")).includes("propose_interview_questions"));
+  assert.deepEqual(names(capsOf("recruiter")), [], "the recruiter role has no Theo access");
+  assert.ok(!names(["ai.theo", "workforce.manage"]).includes("propose_interview_questions"), "ai.theo alone is not enough");
+});
+
+test("interview drafts: the model can only make a proposal, never save a plan, and the preview says it is an AI draft", async () => {
+  const fixture = setup();
+  const run = vacancyRun();
+  const model = scripted([{ calls: [{ name: "propose_interview_questions", args: { vacancyId, questions: goodQuestions } }] }, { text: "Proposed." }]);
+  await runTurn(fixture.ctx, { message: "Draft interview questions" }, collect(), { config: config(), model, run });
+  const action = rows(fixture.db, "theo_actions")[0];
+  assert.equal(action.status, "pending");
+  assert.ok(!run.calls.some((call) => call.action === "recruitment.saveInterviewDraft"), "nothing was saved by the model");
+  assert.match(JSON.stringify(action.preview), /AI-generated draft/);
+});
+
+test("interview drafts: off-limits questions are rejected and no proposal is made", async () => {
+  const bad = [...goodQuestions.slice(0, 2), { competency: "Reliability and integrity", question: "Are you planning to have children in the next few years?", lookFor: "Their family plans." }];
+  const outcome = await runTool({ capabilities: capsOf("org-admin"), run: vacancyRun(), propose: async () => { throw new Error("must not propose"); } }, "propose_interview_questions", { vacancyId, questions: bad });
+  assert.equal(outcome.outcome, "ok");
+  assert.ok(outcome.result.error && outcome.result.problems.length > 0);
+  assert.equal(outcome.proposalId, undefined);
+});
+
+test("interview drafts: approving saves a draft through Vardren's own action, as the person", async () => {
+  const fixture = setup();
+  const model = scripted([{ calls: [{ name: "propose_interview_questions", args: { vacancyId, questions: goodQuestions } }] }, { text: "Proposed." }]);
+  await runTurn(fixture.ctx, { message: "Draft" }, collect(), { config: config(), model, run: vacancyRun() });
+  const action = rows(fixture.db, "theo_actions")[0];
+  const run = vacancyRun({ "recruitment.saveInterviewDraft": () => ({ id: "plan" }) });
+  const done = await decideProposal(fixture.ctx, { actionId: action.id, decision: "approve" }, { config: config(), run });
+  assert.equal(done.status, "executed");
+  assert.deepEqual(run.calls.map((call) => call.action), ["recruitment.saveInterviewDraft"]);
+});
+
+test("interview drafts: approval is refused when Theo is off", async () => {
+  const fixture = setup();
+  const model = scripted([{ calls: [{ name: "propose_interview_questions", args: { vacancyId, questions: goodQuestions } }] }, { text: "Proposed." }]);
+  await runTurn(fixture.ctx, { message: "Draft" }, collect(), { config: config(), model, run: vacancyRun() });
+  const action = rows(fixture.db, "theo_actions")[0];
+  const run = vacancyRun();
+  assert.equal((await refused(decideProposal(fixture.ctx, { actionId: action.id, decision: "approve" }, { config: resolveTheoConfig({}), run }))).status, 503);
+  assert.ok(!run.calls.some((call) => call.action === "recruitment.saveInterviewDraft"));
 });

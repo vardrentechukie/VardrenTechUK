@@ -452,7 +452,7 @@ export function Eprf() {
                     { heading: "Outcome", rows: [["Outcome", r.outcome], ["Notes", r.outcomeNotes], ["Signed by clinician", r.clinicianSig ? `${r.clinicianSig.by} at ${r.clinicianSig.at}` : ""]] },
                     { heading: "Amendments", rows: r.amendments.map((a) => [`${a.at} ${a.by}`, `${a.text} (reason: ${a.reason})`]) },
                   ]);
-                  await downloadRecordPdf({ title: "Patient report: receiving clinician copy", reference: ref, status: r.state === "finalised" ? "Finalised" : "Awaiting clinical review", exportedBy: D.me.name, content, organizationName: D.ORG.name, logoUrl: s.preferences?.branding.logo, accent: s.preferences?.branding.accent });
+                  await downloadRecordPdf({ title: "Patient report: receiving clinician copy", reference: ref, status: r.state === "finalised" ? "Finalised" : "Awaiting clinical review", exportedBy: D.me.name, content, organizationName: D.ORG.name });
                   s.log("Exported (PDF)", ref, "Hospital handover copy");
                   toast({ tone: "success", title: "PDF downloaded", description: "Hand it only to the receiving clinician. The export is recorded." });
                 } catch (error) { toast({ tone: "critical", title: "PDF could not be created", description: error instanceof Error ? error.message : "Try again." }); }

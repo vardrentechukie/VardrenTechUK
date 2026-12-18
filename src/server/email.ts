@@ -28,10 +28,12 @@ export async function sendEmail(to: string, rendered: Rendered): Promise<boolean
   } catch (error) { console.error("Email delivery failed", error instanceof Error ? error.message : "Unknown error"); return false; }
 }
 
-/** What a company's emails look like: its own logo, colour and footer, with "Powered by Vardren" at the bottom. */
+/** What an email says about the organisation it comes from: its legal name only. Every email wears the Vardren identity. */
 export type EmailBrand = Omit<Brand, "origin">;
+/** The organisation's name for outgoing email. Presentation only; it never decides who receives what. */
+export const emailBrandFor = (ctx: { organization: { name: string } }): EmailBrand => ({ organizationName: ctx.organization.name });
 
-/** Renders one of the templates in the company's branding and sends it. `platform: true` is for Vardren's own emails. */
+/** Renders one of the templates in the Vardren email layout and sends it. `platform: true` is for Vardren's own emails, which name no organisation. */
 export async function sendTemplate<K extends TemplateId>(to: string | null | undefined, id: K, data: TemplateData<K>, brand: EmailBrand | string): Promise<boolean> {
   if (!to || !emailConfigured()) return false;
   const resolved: EmailBrand = typeof brand === "string" ? { organizationName: brand } : brand;

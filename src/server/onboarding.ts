@@ -190,7 +190,7 @@ async function checklist(ctx: Context) {
   ]);
   const status = {
     onboardingComplete: Boolean(row?.onboarding_completed_at), sites: ctx.sites.length, members: members ?? 0, invites: invites ?? 0, hasPin: Boolean(pin),
-    twoFactor: Boolean(ctx.user.twoFactorEnabled), logo: Boolean(settings.settings.branding.logo), emailConfigured: emailConfigured(), requireMfa: settings.settings.security.requireMfa,
+    twoFactor: Boolean(ctx.user.twoFactorEnabled), emailConfigured: emailConfigured(), requireMfa: settings.settings.security.requireMfa,
   };
   return { items: launchChecklist(status), progress: row ? row.completed_steps.length : 0, step: row?.onboarding_step ?? "company", started: Boolean(row) };
 }

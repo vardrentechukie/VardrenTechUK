@@ -27,7 +27,11 @@ import { TodayView } from "./today-page";
 import { TheoBubble } from "./theo";
 import { iconFor } from "./icons";
 import { Applications } from "./applications";
+import { Calibration, MyReviews } from "./reviews";
+import { MyPolicies, PolicyCoverage } from "./policies";
+import { ProbationView } from "./probation";
 import { PeopleReport } from "./people-report";
+import { CandidateData } from "./candidate-data";
 
 export type LegacyRenderer = (section: string, tab?: string) => React.ReactNode;
 export type Chrome = { siteSlot?: React.ReactNode; unread: number; onNotifications: () => void; onProfile: () => void; onSignOut: () => void };
@@ -350,7 +354,14 @@ function ViewSwitch({ app, view, title, renderLegacy, inApp, overview }: { app: 
     case "timesheets": return <Timesheets />;
     case "payroll-review": return <PayrollReview />;
     case "my-profile": return <MyProfile />;
+    case "my-reviews": return <MyReviews />;
+    case "review-calibration": return <Calibration />;
+    case "policy-acknowledgements": return <PolicyCoverage />;
+    case "my-policies": return <MyPolicies />;
+    case "probation": return <ProbationView go={inApp} />;
+    case "reporting": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR reporting" sub="Headcount, onboarding, leave and absence at a glance." />;
     case "reporting": return <PeopleReport />;
+    case "retention": return <CandidateData />;
     case "analytics-workforce": return <Tiles sources={[{ id: "workforce", go: inApp }]} title="Workforce analytics" />;
     case "analytics-hr": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR analytics" />;
     case "analytics-compliance": return <Tiles sources={[{ id: "compliance", go: inApp }]} title="Compliance analytics" />;

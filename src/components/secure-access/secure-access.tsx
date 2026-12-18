@@ -1,8 +1,6 @@
 "use client";
 import * as React from "react";
 import { Lock } from "lucide-react";
-import { useBrand } from "@/lib/brand-store";
-import { PoweredByVardren } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -27,7 +25,6 @@ function LockClock() {
  * Events: vardren:lock (lock now), vardren:set-pin (open PIN setup), vardren:locked (server says locked).
  */
 export function SecureAccess({ identity, organisation, onUnlocked, onSignOut, onSwitchAccount }: { identity: string; organisation: string; onUnlocked: () => void; onSignOut: () => void; onSwitchAccount: () => void }) {
-  const pinMessage = useBrand()?.login.pinMessage ?? "";
   const [status, setStatus] = React.useState<Status | null>(null);
   const [locked, setLocked] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -141,7 +138,6 @@ export function SecureAccess({ identity, organisation, onUnlocked, onSignOut, on
               <LockClock />
               <p className="mt-3 text-base font-semibold">{identity}</p>
               <p className="text-sm text-white/70">{organisation}</p>
-              {pinMessage ? <p className="mt-1 text-sm text-white/70">{pinMessage}</p> : null}
               <p className="mt-4 text-lg font-medium">Enter PIN</p>
             </div>
             <PinKeypad tone="glass" onComplete={unlock} busy={busy} error={error} />
@@ -152,7 +148,6 @@ export function SecureAccess({ identity, organisation, onUnlocked, onSignOut, on
                 <button type="button" onClick={onSwitchAccount}>Switch account</button>
                 <button type="button" onClick={onSignOut}>Sign out</button>
               </div>
-              <PoweredByVardren className="text-white/60" />
             </div>
           </div>
         </div>
