@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
-import { plans } from "@/domain/brand";
+import { plans } from "@/domain/plans";
 import { isCompanyAddress } from "@/domain/tenant-address";
 import { accessCall } from "@/services/api";
 import { useNow } from "@/lib/use-now";

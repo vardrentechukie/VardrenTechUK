@@ -1,15 +1,12 @@
 "use client";
 import * as React from "react";
 import { AppMark } from "./app-mark";
-import { useBrand } from "@/lib/brand-store";
 
 /**
  * Full-screen loading screen shown while the workspace opens: a glowing brand mark inside a turning ring, drifting light behind it
- * and a slim progress bar. It uses the organisation's own logo when it has one. Respects reduced motion.
+ * and a slim progress bar. Respects reduced motion.
  */
 export function Splash({ message = "Opening your workspace" }: { message?: string }) {
-  const brand = useBrand();
-  const name = brand?.appName;
   return (
     <div role="status" aria-live="polite" aria-label={message} className="relative grid h-full min-h-dvh place-items-center overflow-hidden bg-deep-navy px-6 text-white">
       <div aria-hidden className="absolute -left-24 top-[-6rem] size-[26rem] animate-[splash-float_7s_ease-in-out_infinite] rounded-full bg-[#635BDF]/40 blur-3xl" />
@@ -22,7 +19,6 @@ export function Splash({ message = "Opening your workspace" }: { message?: strin
         </div>
         <div className="grid justify-items-center gap-3 text-center">
           <p className="text-base font-medium">{message}</p>
-          {name && <p className="-mt-2 text-xs text-white/60">{name}</p>}
           <div aria-hidden className="h-1 w-40 overflow-hidden rounded-full bg-white/10"><div className="h-full w-2/5 animate-[splash-bar_1.2s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-[#635BDF] to-[#a8a3ff]" /></div>
         </div>
       </div>

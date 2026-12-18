@@ -37,7 +37,7 @@ export function MobileApp() {
 
   return (
     <div className="relative flex h-full flex-col bg-background">
-      <MobileHeader organizationName={s.preferences?.branding.showOrganizationName?D.ORG.name:undefined} logo={s.preferences?.branding.logo}
+      <MobileHeader organizationName={D.ORG.name}
         site={s.site.name} connectivity={s.online ? (s.sync.some((x) => x.state === "syncing") ? "syncing" : "online") : "offline"} unread={unread}
         officer={D.me.name} duty={s.duty} onNotifications={() => setNotifOpen(true)} onProfile={() => s.nav.reset("profile")} onSiteClick={() => s.nav.push("site-info")}
       />
@@ -91,7 +91,7 @@ function LockScreen() {
   };
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-nav p-6 text-nav-foreground" role="dialog" aria-label="Session locked">
-      <Wordmark tenant tone="reverse" height={28} />
+      <Wordmark tone="reverse" height={28} />
       <div className="grid justify-items-center gap-1 text-center">
         <Lock className="size-6 text-nav-muted" />
         <p className="text-lg font-semibold">Session locked</p>

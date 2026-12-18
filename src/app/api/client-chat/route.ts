@@ -6,7 +6,6 @@ import { readLimitedBody } from "@/server/http";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { clientIpForRateLimit } from "@/lib/local-auth/client-ip";
 import { countAttempt } from "@/server/rate-limit";
-import { publishedBrand } from "@/server/brand";
 import { sendPush } from "@/server/push";
 import { audienceOf, hashToken, notifyChannel, presentRows, type Db } from "@/server/chat";
 import type { ChatChannelRow, MessageRow } from "@/domain/chat";
@@ -64,14 +63,9 @@ export async function POST(request: Request) {
       : await query.order("seq", { ascending: false }).limit(100);
     if (loadError) throw new HttpError(500, "Messages could not be loaded.");
     const ordered = ((rows ?? []) as MessageRow[]).sort((a, b) => a.seq - b.seq);
-    const { data: organisation } = await db.from("organizations").select("name,slug").eq("id", found.organization_id).maybeSingle();
-    const org = organisation as { name: string; slug: string } | null;
-    const brand = org ? await publishedBrand(db, found.organization_id, org.slug).catch(() => null) : null;
-    // Only the client-facing slice of the brand. Nothing about staff, and nothing that changes which messages are shown.
-    const branding = brand && (brand.client.name || brand.client.logo || brand.client.primary || brand.client.message || brand.appName)
-      ? { name: brand.client.name || brand.appName, logo: brand.client.logo || brand.logos.light, primary: brand.client.primary || brand.colours.primary, message: brand.client.message, poweredBy: brand.showPoweredByVardren } : null;
+    const { data: organisation } = await db.from("organizations").select("name").eq("id", found.organization_id).maybeSingle();
     return Response.json({
-      branding, organisation: brand?.client.name || (organisation as { name: string } | null)?.name || "Your security provider", client: found.name, expires: found.expires_at,
+      organisation: (organisation as { name: string } | null)?.name || "Your security provider", client: found.name, expires: found.expires_at,
       messages: await presentRows(db, viewer, ordered),
     }, { headers });
   } catch (error) {

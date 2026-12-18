@@ -277,7 +277,7 @@ export function StatementFlow({ kind, incidentRef, partyId, taskId, continuation
             { heading: J.declarationTitle, rows: [["Declaration", DECLARATION]] },
           ]) + `\n\nACCOUNT\n${text}` + (exhibits.length ? `\n\n${J.exhibitTerm.toUpperCase()}S\n${exhibits.map((x) => `${x.label}  ${x.title}${x.ref ? ` (${x.ref})` : ""}`).join("\n")}` : "");
           const status = done.state === "submitted" ? "Signed copy" : done.state === "awaiting-approval" ? "Copy: awaiting witness signature" : done.state === "returned" ? "Copy: correction requested" : "Copy";
-          await downloadRecordPdf({ title: `Statement of ${fullName}`, reference: ref, status, exportedBy: D.me.name, content, organizationName: D.ORG.name, logoUrl: s.preferences?.branding.logo, accent: s.preferences?.branding.accent });
+          await downloadRecordPdf({ title: `Statement of ${fullName}`, reference: ref, status, exportedBy: D.me.name, content, organizationName: D.ORG.name });
           s.log("Statement copy exported (PDF)", ref);
           toast({ tone: "success", title: "Statement copy downloaded" });
         } catch (error) { toast({ tone: "critical", title: "Copy not created", description: error instanceof Error ? error.message : "Try again." }); }
