@@ -123,6 +123,20 @@ type Profile = EmployeeLite & { private: Record<string, unknown> | null; canEdit
 const privateFields = [{ key: "dateOfBirth", label: "Date of birth", type: "date" }, { key: "address", label: "Home address", type: "text" }, { key: "emergencyContact", label: "Emergency contact (name and number)", type: "text" }, { key: "niNumber", label: "National Insurance number", type: "text" }, { key: "payNotes", label: "Pay notes", type: "text" }] as const;
 const profileTabs = [["details", "Details"], ["contracts", "Contracts"], ["leave-requests", "Leave"], ["absences", "Absence"], ["licences", "SIA licence"], ["vetting", "Vetting"], ["right-to-work", "Right to work"], ["qualifications", "Qualifications"], ["training-records", "Training"], ["performance-reviews", "Performance"], ["onboarding-tasks", "Onboarding"]] as const;
 
+type Indicators = { sicknessEpisodes6Months: number; sicknessDays12Months: number; bradford: { score: number; spells: number; days: number; band: string | null }; longTerm: { current: boolean; days: number }; flags: string[]; note: string };
+/** Shown to people who may see absence records. A refusal simply hides it. */
+function AbsenceIndicatorsPanel({ id }: { id: string }) {
+  const { data } = useLoad<Indicators>(() => suite("hr.absenceIndicators", { employeeId: id }), `abs-${id}`);
+  if (!data) return null;
+  return (
+    <Panel title="Absence indicators" action={<span className="text-xs text-fg-muted">Sickness, last 12 months</span>}>
+      <dl className="grid grid-cols-3 gap-2 text-center text-sm"><div><dt className="text-xs text-fg-muted">Spells</dt><dd className="text-xl font-semibold tabular-nums">{data.bradford.spells}</dd></div><div><dt className="text-xs text-fg-muted">Days</dt><dd className="text-xl font-semibold tabular-nums">{data.sicknessDays12Months}</dd></div><div><dt className="text-xs text-fg-muted">Bradford factor</dt><dd className="text-xl font-semibold tabular-nums">{data.bradford.score}</dd></div></dl>
+      {data.flags.length ? <ul className="grid gap-1 text-sm text-warning-text">{data.flags.map((flag) => <li key={flag}>{flag}</li>)}</ul> : <p className="text-sm text-fg-secondary">Nothing here suggests a review is due.</p>}
+      <p className="text-xs text-fg-muted">{data.note}</p>
+    </Panel>
+  );
+}
+
 export function EmployeeProfile({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const people = useDirectory();
   const { data, error, reload } = useLoad<Profile>(() => suite("employees.get", { id }), id);
@@ -161,6 +175,7 @@ export function EmployeeProfile({ id, onClose, onChanged }: { id: string; onClos
               <p className="text-xs text-fg-muted">Bank details are not held here. Give them to your payroll provider.</p>
             </Panel> : <p className="text-xs text-fg-muted">Pay and personal details are restricted to people with HR sensitive-data access.</p>}
           </>}
+          {data && tab === "absences" && <AbsenceIndicatorsPanel id={id} />}
           {data && tab !== "details" && <CollectionView collection={tab} employeeId={id} embedded />}
         </div>
       </DrawerContent>
