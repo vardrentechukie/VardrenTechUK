@@ -3,7 +3,6 @@ import type { VardrenServices, WorkspaceSession } from "../contracts";
 import { requestStepUp } from "@/lib/step-up";
 import { OrganizationSelectionRequired, SyncConflictError, MfaEnrollmentRequired, PasswordChangeRequired, TemporaryPasswordExpired } from "../contracts";
 import { authClient } from "@/lib/local-auth/client";
-import { clearSignedInBrand } from "@/lib/brand-store";
 import { companyFromLocation } from "@/domain/tenant-address";
 import { directUploadThreshold, stageFile } from "@/lib/staged-upload";
 
@@ -67,14 +66,13 @@ async function finishSignIn(email: string, organizationId?: string): Promise<Wor
     try { setup = JSON.parse(raw); } catch { localStorage.removeItem("vardren.pending-organization-setup"); throw new Error("Please start organization setup again."); }
     if (setup.email === email.trim().toLowerCase()) {
       chosen = await rpc<string>("session.createOrganization", { name: setup.name, slug: setup.slug });
-      if (sessionStorage.getItem(selectionKey) !== chosen) clearSignedInBrand();
       sessionStorage.setItem(selectionKey, chosen);
       await rpc("session.createSite", { name: setup.siteName, code: setup.siteCode });
       localStorage.removeItem("vardren.pending-organization-setup");
     }
   }
   if (!chosen && organizations.length > 1) throw new OrganizationSelectionRequired(organizations);
-  if (chosen) { if (sessionStorage.getItem(selectionKey) !== chosen) clearSignedInBrand(); sessionStorage.setItem(selectionKey, chosen); }
+  if (chosen) sessionStorage.setItem(selectionKey, chosen);
   else sessionStorage.removeItem(selectionKey);
   return rpc<WorkspaceSession>("session.bootstrap");
 }
@@ -122,7 +120,6 @@ export const apiServices: VardrenServices = {
       const { error } = await authClient.signOut();
       if (error) throw new Error(error.message ?? "Sign-out failed.");
       sessionStorage.removeItem(selectionKey);
-      clearSignedInBrand();
       try { clearPlainLocalData(); } catch { /* storage unavailable */ }
     },
     async resetPassword(email, recovery) {
@@ -186,6 +183,3 @@ export const chatCall = <T,>(action: string, input: unknown = null) => rpc<T>(ac
 export const chatUpload = (file: File, metadata: { channelId: string; requestId: string; visibility?: "internal" | "shared" }, identity: string) =>
   sendFile("/api/chat/attachment", file, { organizationId: identity.split("/")[0], expectedUserId: identity.split("/")[1], ...metadata }, identity.split("/")[0], "File could not be sent.");
 
-/** Logo upload for the Brand & Experience centre. Administrators only; the server checks the image bytes. */
-export const brandUpload = (file: File, kind: "logo-light" | "logo-dark" | "icon" | "favicon" | "client-logo") =>
-  sendFile("/api/brand/asset", file, { organizationId: selectedOrganization(), kind }, selectedOrganization(), "The logo could not be uploaded.") as Promise<{ id: string; url: string; width: number; height: number }>;

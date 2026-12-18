@@ -20,9 +20,7 @@ import { services, dataSource } from "@/services";
 import type { WorkspacePreferences } from "@/domain/admin";
 import type { OperationalDocument } from "./documents/templates";
 import { applyRuntimePreferences } from "./preferences";
-import { setBrand, useBrand } from "@/lib/brand-store";
 import { chatCall } from "@/services/api";
-import type { PublicBrand } from "@/server/brand-types";
 import { useOperationalCollection, flushOperationalWrites, persistOperationalWrites, restoreOperationalWrites, usePendingWrites, resolveOperationalConflict } from "./operational-collection";
 
 export type Surface = "hub" | "auth" | "onboarding" | "mobile" | "command" | "portal" | "manage";
@@ -77,19 +75,11 @@ function useStoreState() {
   },[]);
   const refreshPreferences=React.useCallback(async()=>{
     const value=await services.admin.preferences();
-    if(dataSource==="api")void chatCall<{slug:string;brand:PublicBrand|null}>("brand.get").then((result)=>setBrand(result.brand,result.slug)).catch(()=>undefined);
     applyPreferences(value.preferences);setGrantedCapabilities(value.officer.capabilities??[]);
     if(value.officer.roleId)setAuthenticatedRoleId(value.officer.roleId);
     D.ORG.name=value.organizationName;
     D.sites.splice(0,D.sites.length,...value.sites.map((site)=>({...site,env:(site.environment??value.preferences.environment) as EnvironmentId,client:site.client??value.organizationName,zones:site.zones?.length?site.zones:["General"],jurisdiction:(site.jurisdiction??"scotland") as JurisdictionId,town:site.region})));
   },[applyPreferences]);
-  const publishedBrand=useBrand();
-  React.useEffect(()=>{
-    // A published brand supplies its own colours (with derived hover and contrast text). The older single accent applies only when there is none.
-    if(!preferences||publishedBrand)return;
-    document.documentElement.style.setProperty("--primary",preferences.branding.accent);
-    return()=>{document.documentElement.style.removeProperty("--primary");};
-  },[preferences,publishedBrand]);
   const [jurisdictionBySite, setJurisdictionBySite] = React.useState<Record<string, JurisdictionId>>(() => Object.fromEntries(D.sites.map((x) => [x.id, x.jurisdiction])));
   const [evidence, setEvidence] = React.useState<Evidence[]>(() => dataSource === "api" ? [] : D.evidence.map((x) => ({ ...x, custody: [...x.custody], categories: [...(x.categories ?? [])], shares: [...(x.shares ?? [])] })));
   const [evidenceLinks, setEvidenceLinks, replaceEvidenceLinks] = useOperationalCollection<EvidenceLink>("evidenceLinks", [], dataSource === "api" ? backendIdentity : null);

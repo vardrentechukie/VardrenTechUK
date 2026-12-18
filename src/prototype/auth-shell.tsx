@@ -3,10 +3,9 @@ import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CalendarClock, Check, CheckCircle2, Eye, EyeOff, Info, Lock, MapPin, Route, ShieldCheck, Timer, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Wordmark, PoweredByVardren } from "@/components/brand/wordmark";
+import { Wordmark } from "@/components/brand/wordmark";
 import { Input } from "@/components/ui/input";
 import { useDevice } from "@/lib/use-device";
-import { useBrand } from "@/lib/brand-store";
 
 /*
  * Visual building blocks for the sign-in and signup screens.
@@ -18,9 +17,8 @@ import { useBrand } from "@/lib/brand-store";
 
 export const TAGLINE = ["Your workforce.", "Your operations.", "One platform."] as const;
 
-type Brand = { headline?: string | null; message?: string | null } | undefined;
 type Mode = "signin" | "signup";
-type ShellProps = { brand: Brand; mode?: Mode; onMode?: (mode: Mode) => void; children: React.ReactNode; footer?: React.ReactNode };
+type ShellProps = { mode?: Mode; onMode?: (mode: Mode) => void; children: React.ReactNode; footer?: React.ReactNode };
 
 /**
  * Two separate designs, chosen from the device:
@@ -32,17 +30,11 @@ export function AuthShell(props: ShellProps) {
   return device === "phone" ? <PhoneAuthShell {...props} /> : <DesktopAuthShell {...props} />;
 }
 
-/** True when the screen is Vardren's own, not an organisation's branded sign-in. */
-function useVardrenOnly() {
-  const tenant = useBrand();
-  return !tenant || (!tenant.appName && !tenant.logos.light && !tenant.logos.dark);
-}
-
-/** The tagline with its last line in a pill, as on the website. An organisation's own headline is shown as written. */
-function Tagline({ brand, className }: { brand: Brand; className?: string }) {
+/** The tagline with its last line in a pill, as on the website. Identical for every organisation. */
+function Tagline({ className }: { className?: string }) {
   return (
     <h2 className={cn("font-brand font-semibold tracking-[-0.035em] text-balance text-(--mk-ink)", className)}>
-      {brand?.headline ? brand.headline : <>{TAGLINE[0]} {TAGLINE[1]} <Pill>{TAGLINE[2]}</Pill></>}
+      {TAGLINE[0]} {TAGLINE[1]} <Pill>{TAGLINE[2]}</Pill>
     </h2>
   );
 }
@@ -52,14 +44,14 @@ export function Pill({ children }: { children: React.ReactNode }) {
   return <span className="whitespace-nowrap rounded-[0.32em] bg-(--mk-ink) px-[0.2em] text-(--mk-canvas) [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">{children}</span>;
 }
 
-function PhoneAuthShell({ brand, mode, onMode, children, footer }: ShellProps) {
+function PhoneAuthShell({ mode, onMode, children, footer }: ShellProps) {
   const intro = Boolean(mode);
   return (
     <div className="mk-auth mk-wash relative flex h-full flex-col overflow-hidden">
       <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
       <header className={cn("relative z-10 flex shrink-0 flex-col items-center gap-3 px-6 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] text-center transition-all duration-300", intro ? "pb-6" : "pb-4")}>
-        <Wordmark tenant tone="auto" height={intro ? 30 : 24} priority />
-        {intro && <Tagline brand={brand} className="max-w-[20rem] text-[1.65rem] leading-[1.15]" />}
+        <Wordmark tone="auto" height={intro ? 30 : 24} priority />
+        {intro && <Tagline className="max-w-[20rem] text-[1.65rem] leading-[1.15]" />}
       </header>
       <main className="relative z-10 flex min-h-0 flex-1 flex-col rounded-t-[var(--mk-radius)] border-t border-(--mk-glass-line) bg-(--mk-glass-strong) px-5 pt-2.5 text-fg shadow-[0_-24px_60px_-30px_rgb(25_25_29/0.35)] backdrop-blur-xl animate-[auth-rise_0.35s_ease-out]">
         <span aria-hidden className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-(--mk-line)" />
@@ -67,25 +59,24 @@ function PhoneAuthShell({ brand, mode, onMode, children, footer }: ShellProps) {
         <div className="mx-auto flex min-h-0 w-full max-w-[26rem] flex-1 flex-col justify-center gap-4 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:none]">{children}</div>
         <footer className="mx-auto grid w-full max-w-[26rem] shrink-0 gap-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 text-center text-2xs text-(--mk-subtle)">
           {footer}
-          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Every sign-in is recorded <PoweredByVardren className="ml-1" /></p>
+          <p className="flex items-center justify-center gap-1.5"><Lock className="size-3" aria-hidden /> Every sign-in is recorded</p>
         </footer>
       </main>
     </div>
   );
 }
 
-function DesktopAuthShell({ brand, mode, onMode, children, footer }: ShellProps) {
-  const vardrenOnly = useVardrenOnly();
+function DesktopAuthShell({ mode, onMode, children, footer }: ShellProps) {
   return (
     <div className="mk-auth mk-wash relative h-full overflow-y-auto">
       <div aria-hidden className="mk-grid pointer-events-none absolute inset-0 min-h-full" />
       <div className="relative mx-auto flex min-h-full w-full max-w-7xl flex-col px-6 sm:px-8">
         <header className="mt-5 flex items-center justify-between rounded-full mk-glass py-3 pl-6 pr-3">
-          {vardrenOnly ? <Link href="/" aria-label="Vardren home" className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--mk-signal)"><Wordmark tone="auto" height={26} priority /></Link> : <Wordmark tenant tone="auto" height={26} priority />}
-          {vardrenOnly && <Link href="/" className="group inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-(--mk-ink-soft) transition-colors hover:bg-(--mk-glass) hover:text-(--mk-ink)"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" aria-hidden /> Back to website</Link>}
+          <Link href="/" aria-label="Vardren home" className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--mk-signal)"><Wordmark tone="auto" height={26} priority /></Link>
+          <Link href="/" className="group inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-(--mk-ink-soft) transition-colors hover:bg-(--mk-glass) hover:text-(--mk-ink)"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" aria-hidden /> Back to website</Link>
         </header>
         <div className="grid flex-1 items-center gap-12 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] xl:gap-20 xl:py-10">
-          <BrandStory brand={brand} />
+          <BrandStory />
           <main className="mx-auto flex w-full max-w-[30rem] min-w-0 flex-col">
             <div className="mk-glass flex w-full flex-col gap-6 rounded-[var(--mk-radius)] p-8 xl:p-10">
               {mode && onMode && <div className="flex justify-center"><ModeSwitch mode={mode} onMode={onMode} /></div>}
@@ -116,7 +107,7 @@ function ModeSwitch({ mode, onMode, block }: { mode: Mode; onMode: (mode: Mode) 
 }
 
 /** Wide screens: the brand story, a glimpse of the product, and how access is protected. */
-function BrandStory({ brand }: { brand: Brand }) {
+function BrandStory() {
   return (
     <aside className="hidden min-w-0 lg:grid lg:gap-8" aria-label="About Vardren">
       <div className="grid gap-6">
@@ -124,8 +115,8 @@ function BrandStory({ brand }: { brand: Brand }) {
           <span aria-hidden className="size-1.5 rounded-full bg-(--mk-signal)" />
           Security workforce and operations software · UK and Ireland
         </p>
-        <Tagline brand={brand} className="text-5xl leading-[1.08] xl:text-[3.6rem]" />
-        <p className="max-w-lg text-lg leading-relaxed text-pretty text-(--mk-muted)">{brand?.message || "Rostering, HR, compliance, frontline operations and command and control for security teams across the UK and Ireland."}</p>
+        <Tagline className="text-5xl leading-[1.08] xl:text-[3.6rem]" />
+        <p className="max-w-lg text-lg leading-relaxed text-pretty text-(--mk-muted)">{"Rostering, HR, compliance, frontline operations and command and control for security teams across the UK and Ireland."}</p>
       </div>
       <OpsPreview />
       <ul className="grid gap-2.5 text-sm text-(--mk-muted)">
@@ -133,7 +124,6 @@ function BrandStory({ brand }: { brand: Brand }) {
         <li className="flex items-center gap-2.5"><MapPin className="size-4 text-(--mk-signal)" aria-hidden /> Data held in London</li>
         <li className="flex items-center gap-2.5"><Lock className="size-4 text-(--mk-signal)" aria-hidden /> Every sign-in and record view is audited</li>
       </ul>
-      <PoweredByVardren className="text-(--mk-subtle)" />
     </aside>
   );
 }

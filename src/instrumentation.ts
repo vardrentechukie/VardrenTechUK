@@ -47,4 +47,15 @@ export async function register() {
     finally { retaining = false; }
   };
   setInterval(retain, 3_600_000).unref?.();
+  // Policy reminders are not safety-critical: check hourly, on their own timer so a slow sweep never delays the safety checks.
+  const { sweepPolicyReminders } = await import("./server/policy-reminders");
+  let reminding = false;
+  const remind = async () => {
+    if (reminding) return;
+    reminding = true;
+    try { await sweepPolicyReminders(database()); }
+    catch (error) { console.error("Policy reminder sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
+    finally { reminding = false; }
+  };
+  setInterval(remind, 3_600_000).unref?.();
 }

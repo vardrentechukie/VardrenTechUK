@@ -92,11 +92,16 @@ export const collections: Collection[] = [
     statuses: st([["draft", "Draft"], ["published", "Published", "success"], ["retired", "Retired"]]), initial: "draft", locked: ["retired"],
     transitions: [tr("draft", "published", "Publish to all staff", ["hr.manage", "documents.manage"]), tr("published", "retired", "Retire", ["hr.manage", "documents.manage"], true)],
     title: ["title"], columns: ["title", "version", "owner", "reviewDate"],
-    fields: [text("title", "Policy", true), text("version", "Version", true), text("owner", "Owner"), date("reviewDate", "Review due"), yes("acknowledge", "Staff must acknowledge"), long("body", "Policy text", true)] },
+    fields: [text("title", "Policy", true), text("version", "Version", true), text("owner", "Owner"), date("reviewDate", "Review due"), yes("acknowledge", "Staff must acknowledge"), num("reminderFirstDays", "First reminder after (days, default 7)"), num("reminderEveryDays", "Then every (days, default 7)"), num("reminderMax", "Reminders before the line manager is told (default 3)"), long("body", "Policy text", true)] },
 
   { id: "policy-acknowledgements", app: "hr", label: "Acknowledgement", plural: "Acknowledgements", prefix: "ACK", sensitivity: "standard", read: ["hr.manage"], write: ["hr.manage"], self: true, selfCreate: true, employee: "required",
     statuses: st([["acknowledged", "Acknowledged", "success"]]), initial: "acknowledged", locked: ["acknowledged"], title: ["policy", "version"], columns: ["policy", "version", "acknowledgedAt"],
     fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
+
+  { id: "policy-reminders", app: "hr", label: "Policy reminder", plural: "Policy reminders", prefix: "PRM", sensitivity: "standard", read: ["hr.manage"], write: [], employee: "required",
+    statuses: st([["reminding", "Reminding", "warning"], ["escalated", "Line manager told", "critical"]]), initial: "reminding", locked: ["reminding", "escalated"], title: ["policy", "version"], columns: ["policy", "version", "remindersSent", "lastReminderAt"],
+    note: "Written by the reminder job only. It records how many reminders each person has had for each policy version, so a restart never sends them twice.",
+    fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), num("remindersSent", "Reminders sent"), when("lastReminderAt", "Last reminder"), when("escalatedAt", "Line manager told")] },
 
   { id: "hr-requests", app: "hr", label: "HR request", plural: "HR requests", prefix: "HRQ", sensitivity: "hr", read: ["hr.manage"], write: manageHr, self: true, selfCreate: true, employee: "required",
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
@@ -244,6 +249,13 @@ export const collections: Collection[] = [
     transitions: [tr("scheduled", "held", "Record scorecard", ["recruitment"]), tr("scheduled", "cancelled", "Cancel", ["recruitment"], true)],
     title: ["applicant", "when"], columns: ["applicant", "when", "interviewers", "total"],
     fields: [text("applicant", "Applicant reference", true), when("when", "Date and time", true), text("interviewers", "Interviewers"), text("location", "Location or link"), pick("experience", "Experience", ["1", "2", "3", "4", "5"]), pick("communication", "Communication", ["1", "2", "3", "4", "5"]), pick("judgement", "Judgement", ["1", "2", "3", "4", "5"]), pick("fit", "Role fit", ["1", "2", "3", "4", "5"]), pick("total", "Overall", ["Strong hire", "Hire", "Unsure", "No hire"]), long("notes", "Interview notes")] },
+
+  { id: "interview-plans", app: "recruitment", label: "Interview plan", plural: "Interview plans", prefix: "IPL", sensitivity: "standard", read: ["recruitment"], write: ["recruitment"],
+    statuses: st([["draft", "Draft: review before use", "warning"], ["approved", "Approved for interviews", "success"], ["retired", "Retired"]]), initial: "draft", locked: ["approved", "retired"],
+    transitions: [tr("draft", "approved", "Approve for interviews", ["recruitment"], true), tr(["draft", "approved"], "retired", "Retire", ["recruitment"], true)],
+    title: ["title"], columns: ["title", "vacancy", "source"],
+    note: "Every candidate for a role is asked the same questions, and every question must be about the job. A plan drafted by Theo is an AI-generated draft: someone must read and edit every question and confirm it before it can be used. Theo never scores or ranks candidates.",
+    fields: [text("title", "Plan", true), text("vacancy", "Vacancy reference"), pick("source", "Written by", ["A person", "Drafted by Theo (AI)"], true), long("questions", "Questions and what a good answer shows", true), yes("reviewConfirmed", "I have read every question; each is about the job and suitable for every candidate")] },
 
   { id: "offers", app: "recruitment", label: "Offer", plural: "Offers", prefix: "OFR", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["draft", "Draft"], ["approved", "Approved", "info"], ["sent", "Sent", "warning"], ["accepted", "Accepted", "success"], ["declined", "Declined", "critical"]]), initial: "draft", locked: ["sent", "accepted", "declined"],

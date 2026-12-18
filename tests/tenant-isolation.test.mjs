@@ -49,7 +49,7 @@ test("the isolation migration ties every child row to its parent's organisation"
 });
 
 test("the organisation comes from the signed-in session, never from the request body", () => {
-  const checked = ["src/server/workspace.ts", "src/server/chat.ts", "src/server/brand.ts", "src/server/administration.ts", "src/server/evidence.ts"];
+  const checked = ["src/server/workspace.ts", "src/server/chat.ts", "src/server/administration.ts", "src/server/evidence.ts"];
   for (const file of checked) {
     const text = readFileSync(join(root, file), "utf8");
     assert.doesNotMatch(text, /body\.organi[sz]ationId/, file);
@@ -68,7 +68,7 @@ test("stored files are always under the owning organisation's folder and checked
       assert.match(before, /organization\.id\s*\+\s*"\//, `${file}: a storage read without an organisation path check`);
     }
   }
-  for (const file of ["src/app/api/documents/upload/route.ts", "src/app/api/chat/attachment/route.ts", "src/app/api/brand/asset/route.ts"]) {
+  for (const file of ["src/app/api/documents/upload/route.ts", "src/app/api/chat/attachment/route.ts"]) {
     assert.match(readFileSync(join(root, file), "utf8"), /organization\.id\s*(\+|\})|organization\.id\}/, file);
   }
   assert.match(readFileSync(join(root, "src/server/staged-upload.ts"), "utf8"), /stagingPrefix\(ctx\)/);
@@ -79,28 +79,10 @@ test("realtime topics are bound to the organisation by a server secret", () => {
   assert.match(signal, /\$\{organizationId\}:\$\{target\.kind\}:\$\{target\.id\}/);
 });
 
-test("a public brand lookup never replaces the signed-in organisation's brand, and sign-out or an organisation change clears it", () => {
-  const store = readFileSync(join(root, "src/lib/brand-store.ts"), "utf8");
-  assert.match(store, /if \(signedInSlug\) return;[^\n]*\n[^\n]*state = \{ brand: body\.brand/);
-  assert.match(store, /export function clearSignedInBrand/);
-  const api = readFileSync(join(root, "src/services/api/index.ts"), "utf8");
-  assert.match(api, /signOut\(\)[\s\S]{0,300}clearSignedInBrand\(\)/);
-  assert.equal((api.match(/clearSignedInBrand\(\)/g) ?? []).length >= 3, true);
-});
-
-test("brand assets are served only from the owning organisation's folder", () => {
-  const route = readFileSync(join(root, "src/app/api/brand/asset/route.ts"), "utf8");
-  assert.match(route, /asset\.path\.startsWith\(asset\.organization_id \+ "\/brand\/"\)/);
-});
-
-test("a company's address decides its brand and its workspace; nothing remembered by the browser does", () => {
+test("a company's address decides its workspace; nothing remembered by the browser does", () => {
   const address = readFileSync(join(root, "src/domain/tenant-address.ts"), "utf8");
   for (const name of ["api", "prototype", "client", "invite", "auth", "statement", "design-system", "contact", "platform", "security", "modules", "pricing"]) assert.match(address, new RegExp(`"${name}"`), `${name} must be reserved`);
   assert.match(readFileSync(join(root, "src/app/[org]/[[...app]]/page.tsx"), "utf8"), /if \(!isCompanyAddress\(org\)\) notFound\(\)/);
-  const runtime = readFileSync(join(root, "src/components/brand/brand-runtime.tsx"), "utf8");
-  assert.match(runtime, /companyFromLocation\(location\.pathname, location\.search\)/);
-  assert.doesNotMatch(runtime, /localStorage/);
-  assert.doesNotMatch(readFileSync(join(root, "src/lib/brand-store.ts"), "utf8"), /vardren\.brand\.org/);
   const api = readFileSync(join(root, "src/services/api/index.ts"), "utf8");
   assert.match(api, /does not have access to that company/);
   // Every top-level route folder must be reserved, otherwise a company could claim its name.

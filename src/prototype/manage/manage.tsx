@@ -54,7 +54,7 @@ export function ManageApp() {
   return (
     <div className="mx-auto flex h-full w-full max-w-[480px] flex-col bg-background">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
-        <Wordmark tenant tone="auto" height={16} /><span className="rounded-sm bg-neutral-subtle px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wider text-fg-secondary">Admin</span>
+        <Wordmark tone="auto" height={16} /><span className="rounded-sm bg-neutral-subtle px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wider text-fg-secondary">Admin</span>
         <span className="ml-auto truncate text-xs text-fg-muted">{s.site.name}</span>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

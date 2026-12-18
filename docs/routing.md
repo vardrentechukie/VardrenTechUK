@@ -28,5 +28,5 @@ Everything else in the registry is marked `planned`: `/launchpad`, `/officer`, `
 
 ## Decisions waiting
 
-1. **Company names in addresses.** The current design takes the company from the address alone, which brands the sign-in page and refuses to fall back to another company. Removing `/<company>` addresses moves branding and the company check to the session and the organisation picker, and removes branded sign-in. Not done yet.
+1. **Company names in addresses.** The current design takes the company from the address alone, which scopes the sign-in page and refuses to fall back to another company. Removing `/<company>` addresses moves branding and the company check to the session and the organisation picker, and removes branded sign-in. Not done yet.
 2. **Separate workspaces** (`/officer` PWA, `/command`, `/candidate`, `/theo`, `/admin`, `/account`) are each a build of their own, including the officer manifest (start URL `/officer`, scope `/officer/`) and scoped service worker.
