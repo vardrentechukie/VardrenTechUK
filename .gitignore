@@ -54,3 +54,5 @@ emails-preview/
 test-results/
 playwright-report/
 .storybook/storybook.lock
+# synthetic development accounts and screenshots
+.dev/

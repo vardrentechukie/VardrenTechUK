@@ -10,6 +10,10 @@ import { TodayBoard } from "@/prototype/suite/today";
 import { MyCalendar } from "@/prototype/suite/calendar";
 import { Applications } from "@/prototype/suite/applications";
 import { PeopleReport } from "@/prototype/suite/people-report";
+import { Calibration, MyReviews } from "@/prototype/suite/reviews";
+import { MyPolicies, PolicyCoverage } from "@/prototype/suite/policies";
+import { ProbationView } from "@/prototype/suite/probation";
+import { CandidateData } from "@/prototype/suite/candidate-data";
 import { useCompany } from "./context";
 import { LegacyHost } from "./legacy-host";
 
@@ -48,7 +52,13 @@ function ViewSwitch({ app, view, title, inApp, overview }: { app: App; view: str
     case "timesheets": return <Timesheets />;
     case "payroll-review": return <PayrollReview />;
     case "my-profile": return <MyProfile />;
+    case "my-reviews": return <MyReviews />;
+    case "review-calibration": return <Calibration />;
+    case "policy-acknowledgements": return <PolicyCoverage />;
+    case "my-policies": return <MyPolicies />;
+    case "probation": return <ProbationView go={inApp} />;
     case "reporting": return <PeopleReport />;
+    case "retention": return <CandidateData />;
     case "analytics-workforce": return <Tiles sources={[{ id: "workforce", go: inApp }]} title="Workforce analytics" />;
     case "analytics-hr": return <Tiles sources={[{ id: "hr", go: inApp }]} title="HR analytics" />;
     case "analytics-compliance": return <Tiles sources={[{ id: "compliance", go: inApp }]} title="Compliance analytics" />;
