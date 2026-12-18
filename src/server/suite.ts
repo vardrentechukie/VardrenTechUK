@@ -18,6 +18,8 @@ import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./e
 import type { Json } from "@/lib/supabase/database.types";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { offboardingBlockers } from "@/domain/offboarding";
+import { revokeLeaverAccess } from "./offboarding";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
@@ -329,6 +331,12 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "absences" && (to === "certified" || to === "closed")) {
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
     if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
+  }
+  if (col.id === "offboarding" && to === "completed") {
+    const missing = offboardingBlockers(row.data, today());
+    if (missing.length) throw new HttpError(409, `Before this leaver can be completed, record: ${missing.join("; ")}.`, { blockers: missing });
+    // Access is removed first. If anything after this fails, the person is locked out rather than left with access.
+    if (row.employee_id) await revokeLeaverAccess(ctx, row.employee_id);
   }
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
