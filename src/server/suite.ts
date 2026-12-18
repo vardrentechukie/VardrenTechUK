@@ -15,6 +15,7 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { policyCoverage, acknowledges } from "@/domain/policy-ack";
 import { onboardingPlan } from "@/domain/onboarding-plan";
 import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/probation";
 import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
@@ -22,6 +23,10 @@ import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domai
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
 import { validateQuestions, formatQuestions, planApprovalBlockers } from "@/domain/interview-plan";
 import { resolveTheoConfig, theoAvailability } from "@/domain/theo/config";
+import { rejectionBlockers, scorecardBlockers, offerSendBlockers, hireDetails } from "@/domain/recruitment";
+import { offboardingBlockers } from "@/domain/offboarding";
+import { revokeLeaverAccess } from "./offboarding";
+import { reviewBlockers, isOpen, isReleased, byDepartment, distribution } from "@/domain/performance";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
@@ -71,9 +76,11 @@ export async function myEmployee(ctx: Context): Promise<EmployeeRow | null> {
 export const isDraft = (data: Record<string, unknown>) => data.published === false;
 const siteOk = (ctx: Context, siteId: string | null) => !siteId || ctx.officer.role === "admin" || ctx.sites.some((site: { id: string }) => site.id === siteId);
 
-function readable(ctx: Context, col: Collection, row: Pick<RecordRow, "employee_id" | "site_id" | "owner_id" | "created_by">, me: EmployeeRow | null) {
+function readable(ctx: Context, col: Collection, row: Pick<RecordRow, "employee_id" | "site_id" | "owner_id" | "created_by"> & { status?: string }, me: EmployeeRow | null) {
   if (!siteOk(ctx, row.site_id)) return false;
   if (anyCap(ctx, col.read)) return true;
+  // A manager's draft assessment and rating belong to the manager until the review is completed; the employee sees their own review through its own page before then.
+  if (col.id === "performance-reviews" && row.status !== undefined && !isReleased(row.status)) return false;
   if (col.self && me && row.employee_id === me.id) return true;
   if (col.selfCreate && row.created_by === ctx.user.id) return true;
   return false;
@@ -343,6 +350,18 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "interview-plans" && to === "approved") {
     const missing = planApprovalBlockers(row.data);
     if (missing.length) throw new HttpError(409, `Before this plan can be approved, record: ${missing.join("; ")}.`, { blockers: missing });
+  }
+  const recruitmentMissing = col.id === "applicants" && to === "rejected" ? rejectionBlockers(row.data) : col.id === "interviews" && to === "held" ? scorecardBlockers(row.data) : col.id === "offers" && to === "sent" ? offerSendBlockers(row.data) : [];
+  if (recruitmentMissing.length) throw new HttpError(409, `Before this can move on, record: ${recruitmentMissing.join("; ")}.`, { blockers: recruitmentMissing });
+  if (col.id === "offboarding" && to === "completed") {
+    const missing = offboardingBlockers(row.data, today());
+    if (missing.length) throw new HttpError(409, `Before this leaver can be completed, record: ${missing.join("; ")}.`, { blockers: missing });
+    // Access is removed first. If anything after this fails, the person is locked out rather than left with access.
+    if (row.employee_id) await revokeLeaverAccess(ctx, row.employee_id);
+  }
+  if (col.id === "performance-reviews" && (to === "completed" || to === "signed-off")) {
+    const missing = reviewBlockers(String(row.data.reviewType ?? ""), row.data, to);
+    if (missing.length) throw new HttpError(409, `Before this review can ${to === "completed" ? "be completed" : "be signed off"}, record: ${missing.join("; ")}.`, { blockers: missing });
   }
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
@@ -649,7 +668,14 @@ async function hire(ctx: Context, raw: unknown) {
   const d = row.data as { firstName?: string; lastName?: string; email?: string; phone?: string };
   const { data: dup } = await dbOf(ctx).from("employees").select("id").eq("organization_id", ctx.organization.id).eq("email", d.email ?? "").limit(1);
   if (dup?.length) throw new HttpError(409, "An employee with that email already exists.");
-  const employee = await employeeCreate(ctx, { firstName: d.firstName, lastName: d.lastName, email: d.email, phone: d.phone, employmentType: "permanent", siteIds: [] });
+  const db = dbOf(ctx);
+  const vacancyRef = String((row.data as Record<string, unknown>).vacancy ?? "").trim();
+  const [{ data: offers }, { data: vacancies }] = await Promise.all([
+    db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "offers").eq("status", "accepted").eq("data->>applicant", row.reference).order("created_at", { ascending: false }).limit(1),
+    vacancyRef ? db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "vacancies").eq("reference", vacancyRef).limit(1) : Promise.resolve({ data: [] }),
+  ]);
+  const carried = hireDetails(((offers ?? []) as { data: Record<string, unknown> }[])[0]?.data ?? null, ((vacancies ?? []) as { data: Record<string, unknown> }[])[0]?.data ?? null);
+  const employee = await employeeCreate(ctx, { firstName: d.firstName, lastName: d.lastName, email: d.email, phone: d.phone, ...carried, siteIds: [] });
   const { error } = await dbOf(ctx).from("suite_records").update({ status: "hired", employee_id: employee.id, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", id);
   fail(error);
   await snapshot(ctx, { ...row, status: "hired", version: row.version + 1 }, "Hired: employee record created");
@@ -1056,6 +1082,59 @@ async function probation(ctx: Context) {
   return { rows, dueSoonDays: DUE_SOON_DAYS };
 }
 
+type PolicyRow = { id: string; reference: string; version: number; data: Record<string, unknown> };
+async function publishedPolicies(ctx: Context): Promise<PolicyRow[]> {
+  const { data, error } = await dbOf(ctx).from("suite_records").select("id, reference, version, data").eq("organization_id", ctx.organization.id).eq("collection", "policies").eq("status", "published").limit(500);
+  if (error) throw new HttpError(500, "Policies could not be loaded.");
+  return ((data ?? []) as PolicyRow[]).filter((row) => row.data.acknowledge === true);
+}
+const policyLite = (row: PolicyRow) => ({ id: row.id, reference: row.reference, title: String(row.data.title ?? ""), version: String(row.data.version ?? "") });
+
+/** The policies that need the signed-in employee's acknowledgement, and whether each current version has been acknowledged. */
+async function myPolicies(ctx: Context) {
+  const me = await myEmployee(ctx);
+  if (!me) throw new HttpError(404, "No employee record is linked to your account.");
+  const [policies, { data: acks }] = await Promise.all([publishedPolicies(ctx), dbOf(ctx).from("suite_records").select("data, created_at").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").eq("employee_id", me.id).limit(1000)]);
+  const mine = ((acks ?? []) as { data: Record<string, unknown>; created_at: string }[]).map((row) => ({ employeeId: me.id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? ""), at: String(row.data.acknowledgedAt ?? row.created_at) }));
+  return policies.map((row) => { const lite = policyLite(row); const ack = mine.find((a) => acknowledges(a, lite)); return { ...lite, body: String(row.data.body ?? ""), acknowledged: !!ack, acknowledgedAt: ack?.at ?? null }; }).sort((a, b) => Number(a.acknowledged) - Number(b.acknowledged) || a.title.localeCompare(b.title, "en-GB"));
+}
+
+/** Records that the signed-in employee has read the current version of a published policy. Repeating it changes nothing. */
+async function acknowledgePolicy(ctx: Context, raw: unknown) {
+  const { policyId } = z.object({ policyId: uuid }).parse(raw);
+  const me = await myEmployee(ctx);
+  if (!me || me.status === "leaver") throw new HttpError(403, "Only an employee with a linked record can acknowledge a policy.");
+  const policy = (await publishedPolicies(ctx)).find((row) => row.id === policyId);
+  if (!policy) throw new HttpError(404, "That policy is not published or does not need acknowledgement.");
+  const lite = policyLite(policy);
+  const db = dbOf(ctx);
+  const { data: existing } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").eq("employee_id", me.id).eq("data->>version", lite.version).limit(200);
+  if (((existing ?? []) as { data: Record<string, unknown> }[]).some((row) => acknowledges({ employeeId: me.id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? "") }, lite))) return { acknowledged: true, already: true };
+  const col = collectionById("policy-acknowledgements")!;
+  const { data: reference, error: referenceError } = await db.rpc("suite_next_reference", { p_organization_id: ctx.organization.id, p_collection: col.id, p_prefix: col.prefix });
+  fail(referenceError);
+  const { data: row, error } = await db.from("suite_records").insert({ organization_id: ctx.organization.id, collection: col.id, reference, status: "acknowledged", sensitivity: col.sensitivity, employee_id: me.id, owner_id: ctx.user.id, created_by: ctx.user.id, data: { policy: lite.title, policyReference: lite.reference, version: lite.version, acknowledgedAt: new Date().toISOString() } }).select("*").single();
+  fail(error);
+  await snapshot(ctx, row as RecordRow, "Acknowledged");
+  await audit(ctx, "Policy acknowledged", `suite:${col.id}`, String(reference));
+  return { acknowledged: true, already: false };
+}
+
+/** For HR: how many current employees have acknowledged each published policy, and who has not. */
+async function policyStatus(ctx: Context) {
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Your account does not have permission to view policy acknowledgements.");
+  const db = dbOf(ctx);
+  const [policies, { data: people }, { data: acks }] = await Promise.all([
+    publishedPolicies(ctx),
+    db.from("employees").select("id, first_name, last_name, employee_number").eq("organization_id", ctx.organization.id).eq("status", "active").order("last_name").limit(5000),
+    db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").not("employee_id", "is", null).limit(20000),
+  ]);
+  const staff = ((people ?? []) as { id: string; first_name: string; last_name: string; employee_number: string }[]).map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, number: p.employee_number }));
+  const list = ((acks ?? []) as { employee_id: string; data: Record<string, unknown> }[]).map((row) => ({ employeeId: row.employee_id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? "") }));
+  await audit(ctx, "Policy acknowledgements viewed", "suite:policies", today());
+  return { policies: policies.map((row) => policyCoverage(policyLite(row), staff, list)).sort((a, b) => b.outstandingTotal - a.outstandingTotal || a.title.localeCompare(b.title, "en-GB")) };
+}
+
 /** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
 async function absenceIndicatorsFor(ctx: Context, raw: unknown) {
   const { employeeId } = z.object({ employeeId: uuid }).parse(raw);
@@ -1131,6 +1210,74 @@ async function saveInterviewDraft(ctx: Context, raw: unknown) {
   await snapshot(ctx, row as RecordRow, "Drafted by Theo (AI); awaiting review");
   await audit(ctx, "Interview plan drafted by Theo", `suite:${col.id}`, String(reference));
   return { reference: String(reference), status: "draft" };
+}
+
+type ReviewRow = { id: string; reference: string; status: string; version: number; employee_id: string | null; data: Record<string, unknown> };
+/** The signed-in employee's own reviews. Manager content is sent only once the review is completed. */
+async function myReviews(ctx: Context) {
+  const me = await myEmployee(ctx);
+  if (!me) throw new HttpError(404, "No employee record is linked to your account.");
+  const { data, error } = await dbOf(ctx).from("suite_records").select("id, reference, status, version, employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "performance-reviews").eq("employee_id", me.id).order("created_at", { ascending: false }).limit(100);
+  if (error) throw new HttpError(500, "Your reviews could not be loaded.");
+  return ((data ?? []) as ReviewRow[]).map((row) => {
+    const released = isReleased(row.status), d = row.data;
+    return {
+      id: row.id, reference: row.reference, status: row.status, reviewType: String(d.reviewType ?? ""), reviewDate: d.reviewDate ? String(d.reviewDate) : null,
+      selfAssessment: String(d.selfAssessment ?? ""), canSelfAssess: isOpen(row.status),
+      released, rating: released ? d.rating ?? null : null, managerAssessment: released ? String(d.managerAssessment ?? "") : null, objectives: released ? String(d.objectives ?? "") : null,
+      feedback: released ? String(d.feedback ?? "") : null, actions: released ? String(d.actions ?? "") : null, acknowledgedAt: d.employeeAcknowledgedAt ? String(d.employeeAcknowledgedAt) : null,
+    };
+  });
+}
+
+async function ownReview(ctx: Context, reviewId: string): Promise<ReviewRow> {
+  const me = await myEmployee(ctx);
+  const { data } = await dbOf(ctx).from("suite_records").select("id, reference, status, version, employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "performance-reviews").eq("id", reviewId).maybeSingle();
+  const row = data as ReviewRow | null;
+  if (!me || !row || row.employee_id !== me.id) throw new HttpError(404, "Not found.");
+  return row;
+}
+
+async function saveReviewData(ctx: Context, row: ReviewRow, data: Record<string, unknown>, note: string, action: string) {
+  const { data: saved, error } = await dbOf(ctx).from("suite_records").update({ data, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
+  fail(error, "This review was changed. Reload and try again.");
+  await snapshot(ctx, saved as RecordRow, note);
+  await audit(ctx, action, "suite:performance-reviews", row.reference);
+}
+
+/** The employee writes their own self-assessment while the review is open. Nothing else on the record can be changed this way. */
+async function submitSelfAssessment(ctx: Context, raw: unknown) {
+  const input = z.object({ reviewId: uuid, text: z.string().trim().min(1).max(5000) }).parse(raw);
+  const row = await ownReview(ctx, input.reviewId);
+  if (!isOpen(row.status)) throw new HttpError(409, "This review is no longer open for a self-assessment.");
+  await saveReviewData(ctx, row, { ...row.data, selfAssessment: input.text, selfAssessedAt: new Date().toISOString() }, "Self-assessment saved by employee", "Self-assessment saved");
+  return { saved: true };
+}
+
+/** The employee confirms they have seen their completed review. This is receipt, not agreement. */
+async function acknowledgeReview(ctx: Context, raw: unknown) {
+  const { reviewId } = z.object({ reviewId: uuid }).parse(raw);
+  const row = await ownReview(ctx, reviewId);
+  if (!isReleased(row.status)) throw new HttpError(409, "This review has not been completed yet.");
+  if (row.data.employeeAcknowledgedAt) return { acknowledged: true, already: true };
+  await saveReviewData(ctx, row, { ...row.data, employeeAcknowledgedAt: new Date().toISOString() }, "Receipt acknowledged by employee", "Review receipt acknowledged");
+  return { acknowledged: true, already: false };
+}
+
+/** For HR calibration: how completed ratings fall, overall and by department, for reviews dated in a range. Counts only; nobody is named or ranked. */
+async function calibration(ctx: Context, raw: unknown) {
+  const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reviewType: z.string().max(60).default("Annual appraisal") }).parse(raw);
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Your account does not have permission to view calibration.");
+  const db = dbOf(ctx);
+  const [{ data: reviews, error }, { data: people }] = await Promise.all([
+    db.from("suite_records").select("employee_id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "performance-reviews").eq("data->>reviewType", input.reviewType).gte("data->>reviewDate", input.from).lte("data->>reviewDate", input.to).limit(5000),
+    db.from("employees").select("id, department").eq("organization_id", ctx.organization.id).limit(5000),
+  ]);
+  if (error) throw new HttpError(500, "Calibration could not be loaded.");
+  const dept = new Map(((people ?? []) as { id: string; department: string | null }[]).map((p) => [p.id, p.department]));
+  const lite = ((reviews ?? []) as { employee_id: string | null; status: string; data: Record<string, unknown> }[]).map((r) => ({ department: r.employee_id ? dept.get(r.employee_id) ?? null : null, rating: r.data.rating ? String(r.data.rating) : null, status: r.status }));
+  await audit(ctx, "Review calibration viewed", "suite:performance-reviews", `${input.from}..${input.to}`);
+  return { reviewType: input.reviewType, overall: distribution(lite), departments: byDepartment(lite), note: "A distribution to check for consistency between managers. It is not a target, and no rating is set or changed from here." };
 }
 
 async function labourCosts(ctx: Context, raw: unknown) {
@@ -1400,6 +1547,13 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
     case "recruitment.saveInterviewDraft": return saveInterviewDraft(ctx, input);
+    case "hr.myReviews": return myReviews(ctx);
+    case "hr.selfAssessment": return submitSelfAssessment(ctx, input);
+    case "hr.acknowledgeReview": return acknowledgeReview(ctx, input);
+    case "hr.calibration": return calibration(ctx, input);
+    case "hr.myPolicies": return myPolicies(ctx);
+    case "hr.acknowledgePolicy": return acknowledgePolicy(ctx, input);
+    case "hr.policyStatus": return policyStatus(ctx);
     case "hr.probation": return probation(ctx);
     case "hr.absenceIndicators": return absenceIndicatorsFor(ctx, input);
     case "hr.peopleReport": return peopleReport(ctx, input);

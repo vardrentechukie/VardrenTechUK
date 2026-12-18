@@ -1,5 +1,6 @@
 import type { Capability } from "../roles";
 import type { Collection, Field, Status, Tone, Transition } from "./types";
+import { REJECTION_REASONS } from "../../domain/recruitment.ts";
 
 const st = (rows: [string, string, Tone?][]): Status[] => rows.map(([code, label, tone]) => ({ code, label, tone: tone ?? "neutral" }));
 const tr = (from: string | string[], to: string, label: string, caps?: Capability[], note?: boolean): Transition => ({ from: Array.isArray(from) ? from : [from], to, label, caps, note });
@@ -72,7 +73,7 @@ export const collections: Collection[] = [
     statuses: st([["scheduled", "Scheduled", "info"], ["in-progress", "In progress", "warning"], ["completed", "Completed", "success"], ["signed-off", "Signed off", "success"]]), initial: "scheduled", locked: ["signed-off"],
     transitions: [tr("scheduled", "in-progress", "Start", manageHr), tr("in-progress", "completed", "Complete", manageHr), tr("completed", "signed-off", "Sign off", manageHr)],
     title: ["reviewType", "reviewDate"], columns: ["reviewType", "reviewDate", "reviewer", "rating"],
-    fields: [pick("reviewType", "Review type", ["Probation review", "Annual appraisal", "One-to-one", "Performance improvement plan", "Competency assessment", "Management review"], true), date("reviewDate", "Date", true), person("reviewer", "Reviewer"), pick("rating", "Overall rating", ["Exceeds", "Meets", "Partly meets", "Does not meet", "Not rated"]), long("objectives", "Objectives"), long("feedback", "Feedback"), long("actions", "Agreed actions")] },
+    fields: [pick("reviewType", "Review type", ["Probation review", "Annual appraisal", "One-to-one", "Performance improvement plan", "Competency assessment", "Management review"], true), date("reviewDate", "Date", true), person("reviewer", "Reviewer"), pick("rating", "Overall rating", ["Exceeds", "Meets", "Partly meets", "Does not meet", "Not rated"]), long("selfAssessment", "Employee self-assessment", false, { hint: "Written by the employee" }), long("managerAssessment", "Manager's assessment"), long("objectives", "Objectives"), long("feedback", "Feedback"), long("actions", "Agreed actions"), date("discussedOn", "Discussed with the employee on"), when("employeeAcknowledgedAt", "Employee acknowledged at")] },
 
   { id: "occupational-health", app: "hr", label: "Occupational health record", plural: "Occupational health", prefix: "OHR", sensitivity: "health", read: ["hr.health"], write: ["hr.health"], employee: "required",
     statuses: st([["referred", "Referred", "info"], ["assessed", "Assessed", "warning"], ["adjustments", "Adjustments in place", "success"], ["closed", "Closed"]]), initial: "referred",
@@ -94,7 +95,7 @@ export const collections: Collection[] = [
 
   { id: "policy-acknowledgements", app: "hr", label: "Acknowledgement", plural: "Acknowledgements", prefix: "ACK", sensitivity: "standard", read: ["hr.manage"], write: ["hr.manage"], self: true, selfCreate: true, employee: "required",
     statuses: st([["acknowledged", "Acknowledged", "success"]]), initial: "acknowledged", locked: ["acknowledged"], title: ["policy", "version"], columns: ["policy", "version", "acknowledgedAt"],
-    fields: [text("policy", "Policy", true), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
+    fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
 
   { id: "hr-requests", app: "hr", label: "HR request", plural: "HR requests", prefix: "HRQ", sensitivity: "hr", read: ["hr.manage"], write: manageHr, self: true, selfCreate: true, employee: "required",
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
@@ -106,8 +107,8 @@ export const collections: Collection[] = [
     statuses: st([["notified", "Leaver notified", "warning"], ["in-progress", "Leaving tasks open", "info"], ["completed", "Left", "success"]]), initial: "notified",
     transitions: [tr("notified", "in-progress", "Begin leaving tasks", manageHr), tr(["notified", "in-progress"], "completed", "Complete and deactivate", manageHr, true)],
     title: ["reason"], columns: ["reason", "lastDay", "noticeGiven"],
-    note: "Completing a leaver deactivates the employee. Their operational records are kept.",
-    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
+    note: "Completing a leaver on or after their last working day deactivates the employee and removes their access to this company. Equipment, holiday settlement and final pay instructions must be recorded first. Their operational records are kept.",
+    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked (done for you on completion)"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
 
   // ---------------------------------------------------------------- WORKFORCE
   { id: "shifts", app: "workforce", label: "Shift", plural: "Shifts", prefix: "SHF", sensitivity: "standard", read: ["workforce.read"], write: manageWork, self: true, employee: "optional", site: "required",
@@ -235,7 +236,7 @@ export const collections: Collection[] = [
       tr(["applied", "screening", "interview", "offer", "vetting"], "rejected", "Do not progress", ["recruitment"], true), tr(["applied", "screening", "interview", "rejected"], "talent-pool", "Add to talent pool", ["recruitment"]), tr(["talent-pool", "rejected"], "screening", "Reconsider", ["recruitment"])],
     title: ["firstName", "lastName"], columns: ["firstName", "lastName", "vacancy", "source", "rating"],
     note: "A person moves through the stages by a human decision. Hiring creates the employee record, so nothing is typed twice.",
-    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), long("notes", "Notes")] },
+    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), pick("rejectionReason", "Reason for not progressing", [...REJECTION_REASONS], false, { hint: "Required before someone is not progressed. Keep it to the role." }), long("notes", "Notes")] },
 
   { id: "interviews", app: "recruitment", label: "Interview", plural: "Interviews", prefix: "INT", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["scheduled", "Scheduled", "info"], ["held", "Held", "success"], ["cancelled", "Cancelled"]]), initial: "scheduled",
