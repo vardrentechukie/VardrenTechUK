@@ -1,3 +1,4 @@
+import { clearPlainLocalData } from "@/lib/local-data";
 import type { VardrenServices, WorkspaceSession } from "../contracts";
 import { requestStepUp } from "@/lib/step-up";
 import { OrganizationSelectionRequired, SyncConflictError, MfaEnrollmentRequired, PasswordChangeRequired, TemporaryPasswordExpired } from "../contracts";
@@ -119,6 +120,7 @@ export const apiServices: VardrenServices = {
       const { error } = await authClient.signOut();
       if (error) throw new Error(error.message ?? "Sign-out failed.");
       sessionStorage.removeItem(selectionKey);
+      try { clearPlainLocalData(); } catch { /* storage unavailable */ }
     },
     async resetPassword(email, recovery) {
       if (!recovery) throw new Error("Use one of your saved account recovery codes.");

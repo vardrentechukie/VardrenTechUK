@@ -63,7 +63,6 @@ function useStoreState() {
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
   const [duty, setDuty] = React.useState<"on-duty" | "on-break" | "off-duty" | "assisting">("on-duty");
-  const [locked, setLocked] = React.useState(false);
   const [disabledApps, setDisabledApps] = React.useState<Set<string>>(new Set());
   const [preferences,setPreferences]=React.useState<WorkspacePreferences>();
   const [termOverrides, setTermOverrides] = React.useState<Partial<Record<TermKey, string>>>({});
@@ -286,7 +285,7 @@ function useStoreState() {
     backendIdentity, recordsReady, loadError, retryRecords, prepareWorkspace, flushWrites: flushOperationalWrites, setGrantedCapabilities, setAuthenticatedRoleId, setBackendIdentity,
     preferences,applyPreferences,refreshPreferences,
     pendingWrites, resolveConflict: resolveOperationalConflict,
-    surface, setSurface, backendUser, setBackendUser, portalSection, setPortalSection, roleId, setRoleId, role, envId, setEnvId, env, terms, siteId, setSiteId, site, online, setOnline, duty, setDuty, locked, setLocked,
+    surface, setSurface, backendUser, setBackendUser, portalSection, setPortalSection, roleId, setRoleId, role, envId, setEnvId, env, terms, siteId, setSiteId, site, online, setOnline, duty, setDuty,
     disabledApps, setDisabledApps, termOverrides, setTermOverrides, favs, setFavourites, apps, hiddenCount, can, justified, setJustified, jurisdictionBySite, setJurisdictionBySite, jurisdictionFor, jurisdiction,
     stack, screen: stack[stack.length - 1], nav, openApp,
     incidents, setIncidents, replaceIncidents, registers, setRegisters, intel, setIntel, notebook, setNotebook, tasks, setTasks, briefings, setBriefings, patrols, setPatrols, occurrences, setOccurrences, beginOccurrenceRefresh, finishOccurrenceRefresh,
