@@ -49,3 +49,6 @@ next-env.d.ts
 .claude/
 AGENTS.md
 emails-preview/
+
+# synthetic development accounts and screenshots
+.dev/
