@@ -40,3 +40,17 @@ export async function notifyLeads(db:unknown,organizationId:string,input:{title:
   try{return await deliverLeads(db,organizationId,input);}
   catch(error){console.error("Lead notification failed",error instanceof Error?error.message:"Unknown error");return 0;}
 }
+
+/** Tells named people in one organisation, in app and by push. Names the policy or record only, never personal detail. Best effort: returns how many were told. */
+export async function notifyUsers(db:unknown,organizationId:string,userIds:string[],input:{title:string;body:string;reference:string}){
+  const ids=[...new Set(userIds)];
+  if(!ids.length)return 0;
+  try{
+    const loose=db as {from(table:string):any};// eslint-disable-line @typescript-eslint/no-explicit-any
+    const at=new Date().toISOString();
+    const {error}=await loose.from("operational_records").insert(ids.map((userId)=>{const id=crypto.randomUUID();return {organization_id:organizationId,record_type:"notifications",reference:id,created_by:userId,payload:{id,at,title:input.title,body:input.body,tone:"info",read:false,reference:input.reference}};}));
+    if(error)throw new Error("Could not save in-app notifications.");
+    await sendPush(db,organizationId,ids,input.title,false);
+    return ids.length;
+  }catch(error){console.error("User notification failed",error instanceof Error?error.message:"Unknown error");return 0;}
+}
