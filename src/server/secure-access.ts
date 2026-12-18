@@ -12,6 +12,7 @@ import { HttpError, requireLocalUser } from "./auth-session";
  * for every request, not just hidden in the interface.
  */
 const MAX_FAILURES = 5;
+const COOLDOWN_AFTER = 3;
 const COOLDOWN_MS = 30_000;
 const FRESH_SIGN_IN_MS = 15 * 60_000;
 const STEP_UP_MS = 5 * 60_000;
@@ -24,27 +25,40 @@ type PinRow = { hash: string; salt: string; failed: number | string; locked_unti
 
 type Db = Awaited<ReturnType<typeof getLocalAuth>>["database"];
 
-/** Shared PIN check: counts failures, applies the cooldown, and ends the session after too many wrong guesses. Throws unless the PIN is right. */
-async function verifyPin(database: Db, userId: string, sessionId: string, row: PinRow | undefined | null, pin: string) {
+/** Ends the session so that only password and authenticator can start a new one. */
+async function endSession(database: Db, userId: string, sessionId: string) {
+  await database.run("UPDATE vardren_pins SET failed=0,locked_until=NULL WHERE user_id=?", [userId]);
+  await database.run('DELETE FROM "session" WHERE id::text=?', [sessionId]);
+  await database.run("DELETE FROM vardren_session_locks WHERE session_id=?", [sessionId]);
+  await database.run("DELETE FROM vardren_stepups WHERE session_id=?", [sessionId]);
+}
+
+/**
+ * Shared PIN check. The attempt is counted in one atomic statement BEFORE the PIN is compared, so parallel requests
+ * cannot all read the same failure count and get unlimited guesses: each request receives its own attempt number, and
+ * any attempt beyond MAX_FAILURES is refused without being checked. A correct PIN resets the counter. Throws unless the PIN is right.
+ */
+async function verifyPin(database: Db, userId: string, sessionId: string, pin: string) {
+  const reserved = await database.get<{ failed: number | string }>(
+    "UPDATE vardren_pins SET failed=failed+1 WHERE user_id=? AND (locked_until IS NULL OR locked_until<=?) RETURNING failed", [userId, Date.now()]);
+  if (!reserved) {
+    const row = await database.get<{ locked_until: number | string | null }>("SELECT locked_until FROM vardren_pins WHERE user_id=?", [userId]);
+    if (!row) throw new HttpError(409, "No PIN is set. Set a PIN from the account menu first.", { code: "STEP_UP_NO_PIN" });
+    throw new HttpError(429, "Too many attempts. Wait a moment and try again.", { code: "PIN_COOLDOWN", until: Number(row.locked_until) });
+  }
+  const attempt = Number(reserved.failed);
+  if (attempt > MAX_FAILURES) { await endSession(database, userId, sessionId); throw new HttpError(401, "Too many incorrect PINs. Sign in again."); }
+  const row = await database.get<{ hash: string; salt: string }>("SELECT hash,salt FROM vardren_pins WHERE user_id=?", [userId]);
   if (!row) throw new HttpError(409, "No PIN is set. Set a PIN from the account menu first.", { code: "STEP_UP_NO_PIN" });
-  if (row.locked_until && Number(row.locked_until) > Date.now()) throw new HttpError(429, "Too many attempts. Wait a moment and try again.", { code: "PIN_COOLDOWN", until: Number(row.locked_until) });
   const expected = Buffer.from(row.hash, "hex");
   const actual = await derive(pin, Buffer.from(row.salt, "hex"));
   if (expected.length === actual.length && timingSafeEqual(expected, actual)) {
     await database.run("UPDATE vardren_pins SET failed=0,locked_until=NULL WHERE user_id=?", [userId]);
     return;
   }
-  const failed = Number(row.failed) + 1;
-  if (failed >= MAX_FAILURES) {
-    // Too many wrong guesses: end the session so only password + MFA can start a new one.
-    await database.run("UPDATE vardren_pins SET failed=0,locked_until=NULL WHERE user_id=?", [userId]);
-    await database.run('DELETE FROM "session" WHERE id::text=?', [sessionId]);
-    await database.run("DELETE FROM vardren_session_locks WHERE session_id=?", [sessionId]);
-    await database.run("DELETE FROM vardren_stepups WHERE session_id=?", [sessionId]);
-    throw new HttpError(401, "Too many incorrect PINs. Sign in again.");
-  }
-  await database.run("UPDATE vardren_pins SET failed=?,locked_until=? WHERE user_id=?", [failed, failed >= 3 ? Date.now() + COOLDOWN_MS : null, userId]);
-  throw new HttpError(403, `Incorrect PIN. ${MAX_FAILURES - failed} ${MAX_FAILURES - failed === 1 ? "attempt" : "attempts"} left.`, { code: "PIN_INCORRECT", remaining: MAX_FAILURES - failed });
+  if (attempt >= MAX_FAILURES) { await endSession(database, userId, sessionId); throw new HttpError(401, "Too many incorrect PINs. Sign in again."); }
+  if (attempt >= COOLDOWN_AFTER) await database.run("UPDATE vardren_pins SET locked_until=? WHERE user_id=?", [Date.now() + COOLDOWN_MS, userId]);
+  throw new HttpError(403, `Incorrect PIN. ${MAX_FAILURES - attempt} ${MAX_FAILURES - attempt === 1 ? "attempt" : "attempts"} left.`, { code: "PIN_INCORRECT", remaining: MAX_FAILURES - attempt });
 }
 
 /** Sensitive administrative actions call this. It is enforced on the server, so no client can skip the confirmation. */
@@ -93,7 +107,7 @@ export async function accessAction(headers: Headers, action: string, input: unkn
     }
     case "access.unlock": {
       const body = z.object({ pin: pinSchema }).parse(input);
-      await verifyPin(database, user.id, sessionId, row, body.pin);
+      await verifyPin(database, user.id, sessionId, body.pin);
       await database.run("DELETE FROM vardren_session_locks WHERE session_id=?", [sessionId]);
       return { locked: false };
     }
@@ -101,7 +115,7 @@ export async function accessAction(headers: Headers, action: string, input: unkn
       // Re-confirms the person at the device before a sensitive administrative action. Valid for a few minutes on this session only.
       const body = z.object({ pin: pinSchema }).parse(input);
       if (locked) throw new HttpError(423, "Unlock this device first.", { code: "DEVICE_LOCKED" });
-      await verifyPin(database, user.id, sessionId, row, body.pin);
+      await verifyPin(database, user.id, sessionId, body.pin);
       const until = Date.now() + STEP_UP_MS;
       await database.run("INSERT INTO vardren_stepups(session_id,user_id,expires_at) VALUES(?,?,?) ON CONFLICT(session_id) DO UPDATE SET expires_at=EXCLUDED.expires_at", [sessionId, user.id, until]);
       return { until };
