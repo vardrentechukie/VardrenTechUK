@@ -36,4 +36,15 @@ export async function register() {
     finally { running = false; }
   };
   setInterval(tick, 60_000).unref?.();
+  // Candidate retention is not safety-critical: check hourly, on its own timer so it never delays the safety checks.
+  const { sweepCandidateRetention } = await import("./server/candidate-retention");
+  let retaining = false;
+  const retain = async () => {
+    if (retaining) return;
+    retaining = true;
+    try { await sweepCandidateRetention(database()); }
+    catch (error) { console.error("Candidate retention sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
+    finally { retaining = false; }
+  };
+  setInterval(retain, 3_600_000).unref?.();
 }

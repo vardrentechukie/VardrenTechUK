@@ -18,6 +18,8 @@ import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./e
 import type { Json } from "@/lib/supabase/database.types";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { dueList, eraseCandidate, type ApplicantRow } from "./candidate-retention";
+import { outcomePatch, poolBlockers, poolUntilFor } from "@/domain/candidate-retention";
 import { rejectionBlockers, scorecardBlockers, offerSendBlockers, hireDetails } from "@/domain/recruitment";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
@@ -284,7 +286,7 @@ async function transition(ctx: Context, raw: unknown) {
   if (move.note && !input.note) throw new HttpError(400, "Add a reason for this change.");
   if (input.version && input.version !== row.version) throw new HttpError(409, "Someone else changed this record. Reload it and try again.");
   await transitionRules(ctx, col, row, input.to);
-  const { data: next, error } = await dbOf(ctx).from("suite_records").update({ status: input.to, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
+  const { data: next, error } = await dbOf(ctx).from("suite_records").update({ status: input.to, ...(col.id === "applicants" ? { data: { ...row.data, ...outcomePatch(input.to, row.data, today()) } } : {}), version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", row.id).eq("version", row.version).select("*").single();
   fail(error, "Someone else changed this record. Reload it and try again.");
   await snapshot(ctx, next as RecordRow, `${move.label}${input.note ? `: ${input.note}` : ""}`);
   await audit(ctx, `${col.label}: ${move.label}`, `suite:${col.id}`, row.reference, input.note);
@@ -313,6 +315,7 @@ async function businessRules(ctx: Context, col: Collection, existing: RecordRow 
     const start = String(data.startDate ?? ""), end = String(data.endDate ?? data.startDate ?? "");
     if (start && end && dayDiff(start, end) < 0) throw new HttpError(400, "The last day cannot be before the first day.");
   }
+  if (col.id === "applicants" && (Boolean(existing?.data.legalHold) !== Boolean(data.legalHold) || String(existing?.data.legalHoldReason ?? "") !== String(data.legalHoldReason ?? "")) && !can(ctx, "hr.manage")) throw new HttpError(403, "Only HR can place or lift a legal hold on a candidate.");
   if (col.id === "contracts" && data.endDate && data.startDate && dayDiff(String(data.startDate), String(data.endDate)) < 0) throw new HttpError(400, "The end date cannot be before the start date.");
   if (col.id === "shifts") {
     if (data.start === data.end) throw new HttpError(400, "A shift needs a start and a different end time.");
@@ -333,6 +336,10 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   }
   const recruitmentMissing = col.id === "applicants" && to === "rejected" ? rejectionBlockers(row.data) : col.id === "interviews" && to === "held" ? scorecardBlockers(row.data) : col.id === "offers" && to === "sent" ? offerSendBlockers(row.data) : [];
   if (recruitmentMissing.length) throw new HttpError(409, `Before this can move on, record: ${recruitmentMissing.join("; ")}.`, { blockers: recruitmentMissing });
+  if (col.id === "applicants" && to === "talent-pool") {
+    const missing = poolBlockers({ consentAt: dateOf(row.data.talentPoolConsentAt), consentEvidence: row.data.talentPoolConsentEvidence ? String(row.data.talentPoolConsentEvidence) : null, withdrawnAt: dateOf(row.data.talentPoolWithdrawnAt), poolUntil: row.data.talentPoolConsentAt ? poolUntilFor(String(row.data.talentPoolConsentAt).slice(0, 10)) : null }, today());
+    if (missing.length) throw new HttpError(409, `The talent pool needs the candidate's consent. ${missing.join(" ")}`, { blockers: missing });
+  }
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
 }
@@ -661,6 +668,7 @@ async function hire(ctx: Context, raw: unknown) {
 
 // ------------------------------------------------------------------ views: dashboards, matrix, roster, search
 const today = () => new Date().toISOString().slice(0, 10);
+const dateOf = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null);
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 async function counts(ctx: Context, collection: string, statuses?: string[]) {
@@ -1005,6 +1013,41 @@ async function leaveBalance(ctx: Context, raw: unknown) {
   return { year, entitlementHours: statutory, approvedHours: sum("approved"), pendingHours: sum("submitted"), remainingHours: Math.round((statutory - sum("approved") - sum("submitted")) * 10) / 10, note: "Based on the statutory minimum for your contracted hours. Your contract may give more." };
 }
 
+// ------------------------------------------------------------------ candidate data: retention, export, erasure
+async function loadApplicant(ctx: Context, id: string): Promise<ApplicantRow> {
+  const { data } = await dbOf(ctx).from("suite_records").select("id, organization_id, reference, status, data, updated_at").eq("organization_id", ctx.organization.id).eq("collection", "applicants").eq("id", id).maybeSingle();
+  if (!data) throw new HttpError(404, "Not found.");
+  return data as ApplicantRow;
+}
+
+/** Who is in the unsuccessful and talent-pool groups, when each is due for erasure, and why. */
+async function candidateRetention(ctx: Context) {
+  if (!can(ctx, "recruitment")) throw new HttpError(403, "Your account does not have permission to view candidate retention.");
+  const { data, error } = await dbOf(ctx).from("suite_records").select("id, organization_id, reference, status, data, updated_at").eq("organization_id", ctx.organization.id).eq("collection", "applicants").in("status", ["rejected", "talent-pool"]).limit(5000);
+  if (error) throw new HttpError(500, "Candidates could not be loaded.");
+  return { candidates: dueList((data ?? []) as ApplicantRow[], today()), rules: { unsuccessfulMonths: 6, poolMonths: 12 } };
+}
+
+/** Everything held about one candidate, as a file the person can be given on request. */
+async function exportCandidate(ctx: Context, raw: unknown) {
+  const { applicantId } = z.object({ applicantId: uuid }).parse(raw);
+  if (!can(ctx, "recruitment")) throw new HttpError(403, "Your account does not have permission to export candidate data.");
+  const applicant = await loadApplicant(ctx, applicantId);
+  const db = dbOf(ctx);
+  const [interviews, offers] = await Promise.all(["interviews", "offers"].map(async (collection) => (await db.from("suite_records").select("reference, status, data, created_at").eq("organization_id", ctx.organization.id).eq("collection", collection).eq("data->>applicant", applicant.reference).limit(200)).data ?? []));
+  await audit(ctx, "Candidate data exported", "suite:applicants", applicant.reference);
+  return { filename: `candidate-${applicant.reference}.json`, json: JSON.stringify({ exportedAt: new Date().toISOString(), applicant: { reference: applicant.reference, status: applicant.status, ...applicant.data }, interviews, offers }, null, 2) };
+}
+
+/** Erases one candidate on request or after a decision. HR only, with a reason, refused under legal hold. */
+async function eraseCandidateAction(ctx: Context, raw: unknown) {
+  const { applicantId, reason } = z.object({ applicantId: uuid, reason: z.string().trim().min(5).max(200) }).parse(raw);
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Only HR can erase a candidate's record.");
+  const applicant = await loadApplicant(ctx, applicantId);
+  try { return { erased: true, ...(await eraseCandidate(dbOf(ctx), applicant, reason, ctx.user.id)) }; }
+  catch (error) { const status = (error as { status?: number }).status; if (status === 409) throw new HttpError(409, (error as Error).message); throw new HttpError(500, "The candidate record could not be erased."); }
+}
+
 /** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
 async function absenceIndicatorsFor(ctx: Context, raw: unknown) {
   const { employeeId } = z.object({ employeeId: uuid }).parse(raw);
@@ -1326,6 +1369,9 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "hr.peopleReport": return peopleReport(ctx, input);
     case "compliance.matrix": return matrix(ctx);
     case "recruitment.hire": return hire(ctx, input);
+    case "recruitment.retention": return candidateRetention(ctx);
+    case "recruitment.exportCandidate": return exportCandidate(ctx, input);
+    case "recruitment.eraseCandidate": return eraseCandidateAction(ctx, input);
     case "payroll.export": return exportPayroll(ctx, input);
     default: { const handled = await fieldAction(ctx, action, input); if (handled !== undefined) return handled; throw new HttpError(404, "Unknown action."); }
   }
