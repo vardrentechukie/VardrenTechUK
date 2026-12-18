@@ -9,8 +9,7 @@ import { HttpError, provisionIdentity, requireLocalUser } from "./auth-session";
 import { can, audit, type Context } from "./context";
 import { dbOf } from "./chat";
 import { database } from "./database";
-import { appOrigin, emailConfigured, sendTemplate } from "./email";
-import { emailBrandFor } from "./brand";
+import { appOrigin, emailBrandFor, emailConfigured, sendTemplate } from "./email";
 import { coarseRole } from "./administration";
 import { requireStepUp } from "./secure-access";
 import { countAttempt } from "./rate-limit";
@@ -45,7 +44,7 @@ const signInUrl = (ctx: Context, origin: string) => { const slug = (ctx.organiza
 
 async function sendCredentials(ctx: Context, person: EmployeeRow, email: string, password: string, expiresAt: number, reset: boolean, origin: string) {
   try {
-    return await sendTemplate(email, "accountCredentials", { name: person.preferred_name ?? person.first_name, email, password, url: signInUrl(ctx, origin), expires: expiresAt, reset }, await emailBrandFor(ctx));
+    return await sendTemplate(email, "accountCredentials", { name: person.preferred_name ?? person.first_name, email, password, url: signInUrl(ctx, origin), expires: expiresAt, reset }, emailBrandFor(ctx));
   } catch { return false; }
 }
 

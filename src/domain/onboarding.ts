@@ -333,8 +333,8 @@ export function progressOf(completed: string[]) {
   return Math.round((done / (onboardingSteps.length - 1)) * 100);
 }
 
-export type LaunchStatus = { onboardingComplete: boolean; sites: number; members: number; invites: number; hasPin: boolean; twoFactor: boolean; logo: boolean; emailConfigured: boolean; requireMfa: boolean };
-export type LaunchItem = { id: string; title: string; body: string; done: boolean; action: "onboarding" | "pin" | "security" | "branding" | "users" | "sites" | "email" };
+export type LaunchStatus = { onboardingComplete: boolean; sites: number; members: number; invites: number; hasPin: boolean; twoFactor: boolean; emailConfigured: boolean; requireMfa: boolean };
+export type LaunchItem = { id: string; title: string; body: string; done: boolean; action: "onboarding" | "pin" | "security" | "users" | "sites" | "email" };
 export function launchChecklist(status: LaunchStatus): LaunchItem[] {
   return [
     { id: "setup", title: "Finish company setup", body: "Company details, compliance, operations and modules.", done: status.onboardingComplete, action: "onboarding" },
@@ -342,7 +342,6 @@ export function launchChecklist(status: LaunchStatus): LaunchItem[] {
     { id: "pin", title: "Set your approval PIN", body: "Needed to invite people and approve sensitive changes.", done: status.hasPin, action: "pin" },
     { id: "sites", title: "Add your sites", body: "Every site your team works at, with its client.", done: status.sites > 0, action: "sites" },
     { id: "team", title: "Invite your team", body: "Managers first, then officers.", done: status.members > 1 || status.invites > 0, action: "users" },
-    { id: "branding", title: "Add your logo", body: "Shown on sign-in, reports and the client portal.", done: status.logo, action: "branding" },
     { id: "require-mfa", title: "Require two-factor for everyone", body: "Recommended before you invite officers.", done: status.requireMfa, action: "security" },
     { id: "email", title: "Connect email sending", body: "So invitations and witness links arrive by email.", done: status.emailConfigured, action: "email" },
   ];

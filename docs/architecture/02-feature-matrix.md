@@ -67,7 +67,7 @@ Under the rule "do not claim functionality is complete unless implemented and te
 | **Commercial administration** | Plans and entitlements per company | `tenant_entitlements`, platform console | Partial | Rules (`brand.test`) | |
 | | Quotes, invoicing, billing, subscriptions, payments | — | **Missing** | — | |
 | **Analytics** | Dashboards, insights, CSV exports, labour costs | `suite.dashboard`, `domain/insights` | Partial | Rules (`insights`, `csv`) | Summary tiles; no charts or scheduled reports |
-| **Administration** | Settings, roles, permissions, modules, terminology, forms, approvals, retention, legal hold, branding, sessions, devices | `administration.ts` | Complete | DB (`administration-access.sql`), Rules | |
+| **Administration** | Settings, roles, permissions, modules, terminology, forms, approvals, retention, legal hold, sessions, devices | `administration.ts` | Complete | DB (`administration-access.sql`), Rules | |
 | | Company onboarding wizard | `onboarding.ts` | Complete | Rules (`onboarding.test`) | |
 | **Assets** | Register, inspections, maintenance | suite collections | Partial | Config only | No issue/return workflow |
 

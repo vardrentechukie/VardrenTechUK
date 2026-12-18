@@ -6,7 +6,7 @@ import { HttpError, provisionIdentity, requireLocalUser } from "./auth-session";
 import { isPlatformAdmin, platformAdminEmails, platformAdminUserIds } from "@/lib/local-auth/platform-admins";
 import { requireStepUp } from "./secure-access";
 import { isCompanyAddress } from "@/domain/tenant-address";
-import { plans } from "@/domain/brand";
+import { plans } from "@/domain/plans";
 import { isSessionLocked } from "./secure-access";
 
 /**

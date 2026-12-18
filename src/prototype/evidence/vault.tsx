@@ -305,7 +305,7 @@ export function EvidenceItem() {
                   { heading: "Item", rows: [["Title", e.title], ["Type", e.kind], ["Copy", e.copy === "original" ? "Protected original" : "Working copy"], ["Incident", e.incident || "Not tagged"], ["Origin", e.origin], ["Recorded on", e.recordedOn], ["Device", e.device], ["Owner", e.owner], ["Size", e.size], ["Duration", e.duration], ["Retention", e.retention], ["Disclosure", e.disclosure]] },
                   { heading: "Integrity", rows: [["SHA-256", e.hash ?? "Not hashed yet"]] },
                 ]) + "\n\nCHAIN OF CUSTODY\n" + e.custody.map((c, i) => `${i + 1}. ${new Date(c.at).toLocaleString("en-GB")}  ${c.who}  ${c.action}`).join("\n");
-                await downloadRecordPdf({ title: `Chain of custody: ${e.title}`, reference: e.ref, status: e.status ?? "Stored", exportedBy: D.me.name, content, organizationName: D.ORG.name, logoUrl: s.preferences?.branding.logo, accent: s.preferences?.branding.accent });
+                await downloadRecordPdf({ title: `Chain of custody: ${e.title}`, reference: e.ref, status: e.status ?? "Stored", exportedBy: D.me.name, content, organizationName: D.ORG.name });
                 s.custody(e.ref, "Chain of custody report exported (PDF)");
                 toast({ tone: "success", title: "Custody report downloaded" });
               } catch (error) { toast({ tone: "critical", title: "Custody report not created", description: error instanceof Error ? error.message : "Try again." }); }

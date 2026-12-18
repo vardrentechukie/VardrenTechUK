@@ -249,6 +249,13 @@ export const collections: Collection[] = [
     title: ["applicant", "when"], columns: ["applicant", "when", "interviewers", "total"],
     fields: [text("applicant", "Applicant reference", true), when("when", "Date and time", true), text("interviewers", "Interviewers"), text("location", "Location or link"), pick("experience", "Experience", ["1", "2", "3", "4", "5"]), pick("communication", "Communication", ["1", "2", "3", "4", "5"]), pick("judgement", "Judgement", ["1", "2", "3", "4", "5"]), pick("fit", "Role fit", ["1", "2", "3", "4", "5"]), pick("total", "Overall", ["Strong hire", "Hire", "Unsure", "No hire"]), long("notes", "Interview notes")] },
 
+  { id: "interview-plans", app: "recruitment", label: "Interview plan", plural: "Interview plans", prefix: "IPL", sensitivity: "standard", read: ["recruitment"], write: ["recruitment"],
+    statuses: st([["draft", "Draft: review before use", "warning"], ["approved", "Approved for interviews", "success"], ["retired", "Retired"]]), initial: "draft", locked: ["approved", "retired"],
+    transitions: [tr("draft", "approved", "Approve for interviews", ["recruitment"], true), tr(["draft", "approved"], "retired", "Retire", ["recruitment"], true)],
+    title: ["title"], columns: ["title", "vacancy", "source"],
+    note: "Every candidate for a role is asked the same questions, and every question must be about the job. A plan drafted by Theo is an AI-generated draft: someone must read and edit every question and confirm it before it can be used. Theo never scores or ranks candidates.",
+    fields: [text("title", "Plan", true), text("vacancy", "Vacancy reference"), pick("source", "Written by", ["A person", "Drafted by Theo (AI)"], true), long("questions", "Questions and what a good answer shows", true), yes("reviewConfirmed", "I have read every question; each is about the job and suitable for every candidate")] },
+
   { id: "offers", app: "recruitment", label: "Offer", plural: "Offers", prefix: "OFR", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["draft", "Draft"], ["approved", "Approved", "info"], ["sent", "Sent", "warning"], ["accepted", "Accepted", "success"], ["declined", "Declined", "critical"]]), initial: "draft", locked: ["sent", "accepted", "declined"],
     transitions: [tr("draft", "approved", "Approve", ["hr.manage", "admin"], true), tr("approved", "sent", "Send offer", ["recruitment"]), tr("sent", "accepted", "Accepted", ["recruitment"]), tr("sent", "declined", "Declined", ["recruitment"], true)],

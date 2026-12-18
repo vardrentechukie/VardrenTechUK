@@ -3,19 +3,26 @@
  * CSS custom properties in src/styles/tokens.css are the source of truth
  * for styling; keep these values in step with that file.
  */
+import { brand } from "@/config/brand";
+
+/** The Vardren brand palette. Values come from the single brand configuration (src/config/brand.ts), which mirrors tokens.css. */
 export const brandPalette = {
-  midnightNavy: { hex: "#101D32", use: "Primary branding and navigation" },
-  signalBlue: { hex: "#635BDF", use: "Primary actions and active states" },
-  electricBlue: { hex: "#7F78E8", use: "Brand accent" },
-  lightBlue: { hex: "#60A5FA", use: "Secondary highlights" },
-  deepNavy: { hex: "#080F1F", use: "Dark mode background" },
-  cloudGrey: { hex: "#F1F5F9", use: "Application backgrounds" },
-  borderGrey: { hex: "#E2E8F0", use: "Borders and dividers" },
-  slate: { hex: "#64748B", use: "Secondary text" },
-  white: { hex: "#FFFFFF", use: "Cards and surfaces" },
-  success: { hex: "#16A34A", use: "Completed and positive states" },
-  warning: { hex: "#D97706", use: "Attention required" },
-  critical: { hex: "#DC2626", use: "Emergencies and critical alerts only" },
+  ink: { hex: brand.colours.ink, use: "Primary text, navigation and primary buttons" },
+  deepInk: { hex: brand.colours.deepInk, use: "Deepest surfaces" },
+  signal: { hex: brand.colours.signal, use: "Brand accent, focus and active states" },
+  electric: { hex: brand.colours.electric, use: "Brand accent, secondary" },
+  light: { hex: brand.colours.light, use: "Brand accent, light" },
+  cloud: { hex: brand.colours.cloud, use: "Application backgrounds" },
+  border: { hex: brand.colours.border, use: "Borders and dividers" },
+  white: { hex: brand.colours.white, use: "Surfaces" },
+  lavender: { hex: brand.colours.pastel.lavender, use: "Pastel wash" },
+  blush: { hex: brand.colours.pastel.blush, use: "Pastel wash" },
+  mint: { hex: brand.colours.pastel.mint, use: "Pastel wash" },
+  sky: { hex: brand.colours.pastel.sky, use: "Pastel wash" },
+  butter: { hex: brand.colours.pastel.butter, use: "Pastel wash" },
+  success: { hex: brand.colours.status.success, use: "Completed and positive states" },
+  warning: { hex: brand.colours.status.warning, use: "Attention required" },
+  critical: { hex: brand.colours.status.critical, use: "Emergencies and critical alerts only" },
 } as const;
 
 export const semanticTokens = [
