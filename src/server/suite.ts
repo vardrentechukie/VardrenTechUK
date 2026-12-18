@@ -18,6 +18,7 @@ import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./e
 import type { Json } from "@/lib/supabase/database.types";
 import { onboardingPlan } from "@/domain/onboarding-plan";
 import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/probation";
+import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
@@ -326,6 +327,10 @@ async function businessRules(ctx: Context, col: Collection, existing: RecordRow 
 async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to: string) {
   if (col.id === "contracts" && to === "issued") {
     // Issuing needs an approved contract; the transition table already guarantees the status.
+  }
+  if (col.id === "absences" && (to === "certified" || to === "closed")) {
+    const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
+    if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
   }
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
@@ -1025,6 +1030,19 @@ async function probation(ctx: Context) {
   return { rows, dueSoonDays: DUE_SOON_DAYS };
 }
 
+/** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
+async function absenceIndicatorsFor(ctx: Context, raw: unknown) {
+  const { employeeId } = z.object({ employeeId: uuid }).parse(raw);
+  if (!anyCap(ctx, ["hr.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view absence indicators.");
+  await assertEmployee(ctx, employeeId);
+  const since = new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await dbOf(ctx).from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "absences").eq("employee_id", employeeId).or(`data->>endDate.is.null,data->>endDate.gte.${since}`).limit(500);
+  if (error) throw new HttpError(500, "Absence indicators could not be loaded.");
+  const episodes: AbsenceEpisode[] = ((data ?? []) as { data: Record<string, unknown> }[]).map((row) => ({ type: String(row.data.absenceType ?? "Other"), startDate: String(row.data.startDate ?? ""), endDate: typeof row.data.endDate === "string" && row.data.endDate ? row.data.endDate : typeof row.data.returnDate === "string" && row.data.returnDate ? row.data.returnDate : null }));
+  await audit(ctx, "Absence indicators viewed", "employees", employeeId);
+  return absenceIndicators(episodes, today());
+}
+
 /** Headcount, movement, service, reporting lines and absence for HR. Aggregates only, so no individual absence record leaves the server. */
 async function peopleReport(ctx: Context, raw: unknown) {
   const input = z.object({ export: z.boolean().optional() }).parse(raw ?? {});
@@ -1330,6 +1348,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
     case "hr.probation": return probation(ctx);
+    case "hr.absenceIndicators": return absenceIndicatorsFor(ctx, input);
     case "hr.peopleReport": return peopleReport(ctx, input);
     case "compliance.matrix": return matrix(ctx);
     case "recruitment.hire": return hire(ctx, input);
