@@ -9,16 +9,9 @@
  */
 
 export type Brand = {
+  /** The sending organisation's legal name. Shown as context only; the email itself always wears the Vardren identity. */
   organizationName: string; origin: string | null;
-  /** The company's own logo, as a path on this site (/api/brand/asset?...) or an absolute https address. */
-  logoUrl?: string | null;
-  /** The company's primary colour (#rrggbb). Status colours stay fixed so a warning always looks like one. */
-  primary?: string | null;
-  /** Extra footer text the company chose (professional plans and above). */
-  footer?: string | null;
-  /** False only where the plan allows removing "Powered by Vardren". */
-  poweredBy?: boolean;
-  /** Emails from Vardren itself (website enquiries): Vardren's own logo at the top and no "Powered by" line. */
+  /** Emails from Vardren itself (website enquiries) name no organisation. */
   platform?: boolean;
 };
 export type Rendered = { subject: string; html: string; text: string };
@@ -38,8 +31,10 @@ type Spec = {
   codeCompact?: boolean;
 };
 
-const PRIMARY = "#635BDF";
-const INK = "#19191D";
+import { brand as vardren } from "../config/brand.ts";
+
+const PRIMARY = vardren.colours.signal;
+const INK = vardren.colours.ink;
 const MUTED = "#6b7280";
 const TONES: Record<Tone, string> = { default: PRIMARY, success: "#12805C", warning: "#B45309", critical: "#C0262D" };
 
@@ -53,19 +48,13 @@ const range = (start: string, end?: string | null) => (!end || end === start ? s
 
 /** Wraps a spec in the Vardren layout. */
 export function render(spec: Spec, brand: Brand): Rendered {
-  const own = brand.primary && /^#[0-9a-fA-F]{6}$/.test(brand.primary) ? brand.primary : PRIMARY;
-  const accent = !spec.tone || spec.tone === "default" ? own : TONES[spec.tone];
-  const absolute = (value: string | null | undefined) => (!value ? null : /^https?:\/\//i.test(value) ? value : brand.origin && value.startsWith("/") ? brand.origin + value : null);
-  const vardrenLogo = brand.origin ? `${brand.origin}/brand/vardren-email-logo.png` : null;
-  const companyLogo = brand.platform ? null : absolute(brand.logoUrl);
-  const headerImage = brand.platform ? vardrenLogo : companyLogo;
-  const heading = headerImage
-    ? `<img src="${escapeHtml(headerImage)}" alt="${escapeHtml(brand.platform ? "Vardren" : brand.organizationName)}" style="display:block;border:0;height:auto;width:auto;max-width:${brand.platform ? 150 : 200}px;max-height:${brand.platform ? 60 : 56}px">`
-    : `<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:${brand.platform ? PRIMARY : INK}">${escapeHtml(brand.platform ? "Vardren" : brand.organizationName)}</span>`;
-  const poweredBy = !brand.platform && brand.poweredBy !== false
-    ? `<tr><td align="center" style="padding:20px 8px 0;font-size:12px;color:#7b8194">Powered by<br>${vardrenLogo ? `<img src="${escapeHtml(vardrenLogo)}" width="96" alt="Vardren" style="display:inline-block;border:0;height:auto;margin-top:6px">` : `<strong style="color:${PRIMARY}">Vardren</strong>`}</td></tr>`
-    : `<tr><td align="center" style="padding:18px 8px 0;font-size:12px;color:#7b8194">${brand.platform ? "Vardren &middot; Security. Connected." : "&nbsp;"}</td></tr>`;
-  const custom = brand.footer ? `<p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:${MUTED}">${escapeHtml(brand.footer)}</p>` : "";
+  const accent = !spec.tone || spec.tone === "default" ? PRIMARY : TONES[spec.tone];
+  const vardrenLogo = brand.origin ? `${brand.origin}${vardren.assets.emailLogo}` : null;
+  // Every email carries the Vardren identity. The sending organisation appears only by name, as context.
+  const heading = vardrenLogo
+    ? `<img src="${escapeHtml(vardrenLogo)}" alt="${vardren.name}" style="display:block;border:0;height:auto;width:auto;max-width:150px;max-height:60px">`
+    : `<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:${PRIMARY}">${vardren.name}</span>`;
+  const poweredBy = `<tr><td align="center" style="padding:18px 8px 0;font-size:12px;color:#7b8194">${vardren.name} &middot; ${escapeHtml(vardren.tagline)}</td></tr>`;
   const paragraphs = spec.body.map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:${INK}">${escapeHtml(line)}</p>`).join("");
   const details = spec.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;background:#f5f6fa;border-radius:14px"><tbody>${spec.details
@@ -91,21 +80,20 @@ export function render(spec: Spec, brand: Brand): Rendered {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody>
 <tr><td style="height:6px;background:${accent};font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="padding:34px 34px 14px">
-${companyLogo ? "" : `<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${accent}">${escapeHtml(brand.organizationName)}</p>`}
+${brand.platform ? "" : `<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${accent}">${escapeHtml(brand.organizationName)}</p>`}
 <h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;letter-spacing:-.02em;color:${INK}">${escapeHtml(spec.title)}</h1>
 ${paragraphs}${details}${code}${button}${notes}
 </td></tr>
-<tr><td style="padding:0 34px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody><tr><td style="border-top:1px solid #e6e8f0;padding-top:16px;font-size:12px;line-height:1.6;color:${MUTED}">${custom}This message was sent by ${escapeHtml(brand.organizationName)}. Emails never contain the details of incidents, statements or personal records. Sign in to see those.</td></tr></tbody></table></td></tr>
+<tr><td style="padding:0 34px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody><tr><td style="border-top:1px solid #e6e8f0;padding-top:16px;font-size:12px;line-height:1.6;color:${MUTED}">This message was sent by ${escapeHtml(brand.organizationName)}. Emails never contain the details of incidents, statements or personal records. Sign in to see those.</td></tr></tbody></table></td></tr>
 </tbody></table></td></tr>
 ${poweredBy}
 </tbody></table></td></tr></tbody></table></body></html>`;
-  const lines = [brand.organizationName.toUpperCase(), "", spec.title, "", ...spec.body, ""];
+  const lines = [(brand.platform ? vardren.name : brand.organizationName).toUpperCase(), "", spec.title, "", ...spec.body, ""];
   if (spec.details?.length) lines.push(...spec.details.map(([label, value]) => `${label}: ${value}`), "");
   if (spec.code) lines.push(`Code: ${spec.code}`, "");
   if (spec.cta) lines.push(`${spec.cta.label}: ${safeUrl(spec.cta.url)}`, "");
   if (spec.note?.length) lines.push(...spec.note, "");
-  if (brand.footer) lines.push(brand.footer);
-  lines.push("Emails never contain the details of incidents, statements or personal records." + (!brand.platform && brand.poweredBy !== false ? " Powered by Vardren." : ""));
+  lines.push(`Emails never contain the details of incidents, statements or personal records. ${vardren.name}: ${vardren.tagline}`);
   return { subject: spec.subject, html, text: lines.join("\n") };
 }
 

@@ -6,10 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { ErrorState, EmptyState } from "@/components/patterns/states";
 import type { Presented } from "@/domain/chat";
-import { themeVariables, brandConfigSchema } from "@/domain/brand";
 
-type Branding = { name: string; logo: string; primary: string; message: string; poweredBy: boolean } | null;
-type View = { branding?: Branding; organisation: string; client: string; expires: string | null; messages: Presented[] };
+type View = { organisation: string; client: string; expires: string | null; messages: Presented[] };
 type Waiting = { id: string; body: string; failed: boolean; error?: string };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
 
@@ -55,14 +53,10 @@ export function ClientPage() {
   const retry = (item: Waiting) => { setWaiting((list) => list.map((entry) => entry.id === item.id ? { ...entry, failed: false, error: undefined } : entry)); void deliver(item); };
 
   if (!view) return <main className="mx-auto grid min-h-dvh max-w-2xl place-items-center px-6">{error ? <ErrorState title="Page unavailable" body={error} /> : <EmptyState title="Loading messages…" />}</main>;
-  const branding = view.branding ?? null;
-  const parsed = branding ? brandConfigSchema.safeParse({ colours: { primary: branding.primary } }) : null;
-  const style = (parsed?.success ? themeVariables(parsed.data, "light") : undefined) as React.CSSProperties | undefined;
   return (
-    <main className="mx-auto flex h-dvh max-w-2xl flex-col px-4 py-4" style={style}>
+    <main className="mx-auto flex h-dvh max-w-2xl flex-col px-4 py-4">
       <header className="grid gap-1 pb-3">
-        <p className="flex items-center gap-2 text-sm font-semibold text-primary">{branding?.logo ? <img src={branding.logo} alt="" className="h-6 w-auto max-w-40 object-contain" /> : <ShieldCheck className="size-4" aria-hidden />}{view.organisation}</p>
-        {branding?.message ? <p className="text-sm text-fg-secondary">{branding.message}</p> : null}
+        <p className="flex items-center gap-2 text-sm font-semibold text-primary"><ShieldCheck className="size-4" aria-hidden />{view.organisation}</p>
         <h1 className="text-xl font-semibold tracking-tight">{view.client}</h1>
         <p className="text-sm text-fg-muted">Messages with your security team. This page refreshes automatically.</p>
       </header>
@@ -97,7 +91,7 @@ export function ClientPage() {
         </div>
         <p className="text-xs text-fg-muted">In an emergency, call 999. This page is not monitored as an alarm.{view.expires ? ` This link expires ${when(view.expires)}.` : ""} Keep it private: anyone with it can read this conversation.</p>
       </footer>
-      {branding?.poweredBy ? <p className="pt-2 text-center text-2xs text-fg-muted">Powered by Vardren</p> : null}
+      <p className="pt-2 text-center text-2xs text-fg-muted">Vardren</p>
     </main>
   );
 }

@@ -36,7 +36,7 @@ export function MobileApp() {
 
   return (
     <div className="relative flex h-full flex-col bg-background">
-      <MobileHeader organizationName={s.preferences?.branding.showOrganizationName?D.ORG.name:undefined} logo={s.preferences?.branding.logo}
+      <MobileHeader organizationName={D.ORG.name}
         site={s.site.name} connectivity={s.online ? (s.sync.some((x) => x.state === "syncing") ? "syncing" : "online") : "offline"} unread={unread}
         officer={D.me.name} duty={s.duty} onNotifications={() => setNotifOpen(true)} onProfile={() => s.nav.reset("profile")} onSiteClick={() => s.nav.push("site-info")}
       />

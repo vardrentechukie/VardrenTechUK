@@ -16,8 +16,8 @@ const dutyLabel: Record<DutyStatus, { label: string; dot: string }> = {
   assisting: { label: "Assisting", dot: "bg-nav-active" },
 };
 
-export function MobileHeader({ site, connectivity, unread, officer, duty, onSiteClick, onNotifications, onProfile, className,organizationName,logo }: {
-  organizationName?:string;logo?:string;
+export function MobileHeader({ site, connectivity, unread, officer, duty, onSiteClick, onNotifications, onProfile, className,organizationName }: {
+  organizationName?:string;
   site: string; connectivity: Connectivity; unread: number; officer: string; duty: DutyStatus;
   onSiteClick?: () => void; onNotifications?: () => void; onProfile?: () => void; className?: string;
 }) {
@@ -27,8 +27,7 @@ export function MobileHeader({ site, connectivity, unread, officer, duty, onSite
   return (
     <header ref={headerRef} className={cn("rounded-b-[28px] bg-deep-navy pt-[env(safe-area-inset-top)] text-white shadow-overlay", className)}>
       <div className="flex h-12 items-center gap-2 px-3">
-        {logo&&<img src={logo} alt="Organisation logo" className="max-h-7 max-w-16 object-contain"/>}
-        <Wordmark tenant tone="reverse" height={18} />
+        <Wordmark tone="reverse" height={18} />
         {organizationName&&<span className="truncate text-xs text-white/60">{organizationName}</span>}
         <div className="ml-auto flex items-center">
           <span

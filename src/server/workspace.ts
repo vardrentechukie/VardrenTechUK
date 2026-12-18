@@ -1,10 +1,8 @@
 import "server-only";
-import { appOrigin, sendTemplate } from "./email";
-import { emailBrandFor } from "./brand";
+import { appOrigin, emailBrandFor, sendTemplate } from "./email";
 import { isCompanyAddress } from "@/domain/tenant-address";
 import {notifyOrganization} from "./notifications";
 import { chatAction, dbOf } from "./chat";
-import { brandAction } from "./brand";
 import { randomBytes } from "node:crypto";
 import { accessAction } from "./secure-access";
 import { isDeepStrictEqual } from "node:util";
@@ -21,7 +19,7 @@ import { documentSchema } from "@/domain/document";
 import { handoverEligibility } from "@/domain/handover";
 import { workspacePreferences } from "@/domain/admin";
 import { referencePrefixes, organisationCode, parseReference } from "@/domain/codes";
-import { looseReferencePattern } from "@/domain/brand";
+import { looseReferencePattern } from "@/domain/references";
 import { kindById, registerProblem, type RegisterRecord } from "@/domain/registers";
 
 const isSupervisorOrCommand = (ctx: Context) => can(ctx, "ops.supervise") || can(ctx, "command");
@@ -220,7 +218,6 @@ export async function workspaceAction(headers: Headers, action: string, input: u
   if (action === "session.bootstrap") return bootstrap(headers, organizationId);
   const ctx = await context(headers, organizationId);
   if (action.startsWith("chat.")) return chatAction(ctx, action, input);
-  if (action.startsWith("brand.")) return brandAction(ctx, action, input);
   switch (action) {
     case "settings.preferences":return {preferences:workspacePreferences(ctx.settings),officer:ctx.officer,sites:ctx.sites,organizationName:ctx.organization.name};
     case "session.currentOfficer": return ctx.officer;
@@ -389,7 +386,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       const { error } = await ctx.db.rpc("issue_statement_approval",{p_organization_id:ctx.organization.id,p_reference:reference,p_actor:ctx.user.id,p_token_hash:createHash("sha256").update(token).digest("hex"),p_expires_at:expires});
       check(error);
       const origin = appOrigin();
-      const emailed = request.email && origin ? await sendTemplate(request.email, "statementReview", { name: request.name, reference, url: `${origin}/statement/approve#${token}`, expires }, await emailBrandFor(ctx)) : false;
+      const emailed = request.email && origin ? await sendTemplate(request.email, "statementReview", { name: request.name, reference, url: `${origin}/statement/approve#${token}`, expires }, emailBrandFor(ctx)) : false;
       if (emailed) await audit(ctx, "Witness approval link emailed", "submissions", reference);
       return { token, expires, emailed };
     }
