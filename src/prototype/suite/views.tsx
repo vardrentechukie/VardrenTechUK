@@ -191,13 +191,13 @@ export function MyProfile() {
 }
 function MyProfileBody({ id }: { id: string }) {
   const { data, error } = useLoad<Profile>(() => suite("employees.get", { id }), id);
-  const balance = useLoad<{ year: number; entitlementHours: number; approvedHours: number; pendingHours: number; remainingHours: number; note: string }>(() => suite("hr.leaveBalance", {}), "balance");
+  const balance = useLoad<{ year: string; basis: string; entitlementHours: number; approvedHours: number; pendingHours: number; remainingHours: number; note: string }>(() => suite("hr.leaveBalance", {}), "balance");
   if (error) return <p className="text-sm text-critical-text">{error}</p>;
   if (!data) return <p className="text-sm text-fg-muted">Loading…</p>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title={data.name}><dl className="grid gap-2 text-sm">{([["Employee number", data.number], ["Job title", data.jobTitle], ["Department", data.department], ["Email", data.email], ["Phone", data.phone], ["Contract", data.employmentType], ["Contracted hours", data.contractedHours], ["Started", data.startDate]] as [string, unknown][]).map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-fg-muted">{label}</dt><dd>{value === null || value === "" || value === undefined ? "—" : String(value)}</dd></div>)}</dl></Panel>
-      <Panel title={`Annual leave ${balance.data?.year ?? ""}`}>{balance.data ? <><div className="grid grid-cols-3 gap-2 text-center"><div><div className="text-2xl font-semibold tabular-nums">{balance.data.remainingHours}</div><div className="text-xs text-fg-muted">hours left</div></div><div><div className="text-2xl font-semibold tabular-nums">{balance.data.approvedHours}</div><div className="text-xs text-fg-muted">approved</div></div><div><div className="text-2xl font-semibold tabular-nums">{balance.data.pendingHours}</div><div className="text-xs text-fg-muted">awaiting approval</div></div></div><p className="text-xs text-fg-muted">{balance.data.note}</p></> : <p className="text-sm text-fg-muted">Loading…</p>}</Panel>
+      <Panel title={`Annual leave ${balance.data?.year ?? ""}`}>{balance.data ? <><div className="grid grid-cols-3 gap-2 text-center"><div><div className="text-2xl font-semibold tabular-nums">{balance.data.remainingHours}</div><div className="text-xs text-fg-muted">hours left</div></div><div><div className="text-2xl font-semibold tabular-nums">{balance.data.approvedHours}</div><div className="text-xs text-fg-muted">approved</div></div><div><div className="text-2xl font-semibold tabular-nums">{balance.data.pendingHours}</div><div className="text-xs text-fg-muted">awaiting approval</div></div></div><p className="text-xs text-fg-secondary">{balance.data.entitlementHours} hours this leave year: {balance.data.basis}.</p><p className="text-xs text-fg-muted">{balance.data.note}</p></> : <p className="text-sm text-fg-muted">Loading…</p>}</Panel>
     </div>
   );
 }

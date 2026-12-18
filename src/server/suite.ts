@@ -15,6 +15,9 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { onboardingPlan } from "@/domain/onboarding-plan";
+import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/probation";
+import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
 import { validateQuestions, formatQuestions, planApprovalBlockers } from "@/domain/interview-plan";
@@ -327,6 +330,12 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "contracts" && to === "issued") {
     // Issuing needs an approved contract; the transition table already guarantees the status.
   }
+  if (col.id === "leave-requests" && to === "approved" && row.employee_id && row.data.leaveType === "Annual leave" && row.data.startDate) {
+    const balance = await balanceAt(ctx, row.employee_id, String(row.data.startDate));
+    const mine = hoursInYear({ startDate: String(row.data.startDate), endDate: String(row.data.endDate ?? row.data.startDate), hours: Number(row.data.hours) || 0 }, { start: balance.leaveYearStart, end: balance.leaveYearEnd });
+    const left = Math.round((balance.entitlementHours - balance.approvedHours - mine) * 10) / 10;
+    if (left < 0) throw new HttpError(409, `This request is ${-left} hours more than the leave remaining for ${balance.year} (${balance.entitlementHours} hours entitlement, ${balance.approvedHours} already approved). Reduce the request, or record any carried-over or additional hours on the employee's contract first.`);
+  }
   if (col.id === "absences" && (to === "certified" || to === "closed")) {
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
     if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
@@ -476,11 +485,6 @@ const employeeInput = z.object({
 });
 const toRow = (input: z.infer<typeof employeeInput>) => ({ first_name: input.firstName, last_name: input.lastName, preferred_name: input.preferredName || null, email: input.email || null, phone: input.phone || null, job_title: input.jobTitle || null, department: input.department || null, employment_type: input.employmentType, contracted_hours: input.contractedHours ?? null, line_manager_id: input.lineManagerId ?? null, site_ids: input.siteIds, start_date: input.startDate ?? null });
 
-export const onboardingSteps = [
-  { step: "Personal information", mandatory: true }, { step: "Right to work", mandatory: true }, { step: "Vetting", mandatory: true }, { step: "Licensing", mandatory: true },
-  { step: "Employment contract", mandatory: true }, { step: "Payroll information", mandatory: true }, { step: "Induction", mandatory: true }, { step: "Equipment", mandatory: false }, { step: "Activation", mandatory: true },
-] as const;
-
 /** Directory fields: everyone with directory access sees these. Pay, bank and health live in employee_private. */
 const directory = (row: EmployeeRow) => ({ id: row.id, userId: row.user_id, number: row.employee_number, firstName: row.first_name, lastName: row.last_name, preferredName: row.preferred_name, name: `${row.first_name} ${row.last_name}`, email: row.email, phone: row.phone, jobTitle: row.job_title, department: row.department, employmentType: row.employment_type, contractedHours: row.contracted_hours, lineManagerId: row.line_manager_id, siteIds: row.site_ids, startDate: row.start_date, endDate: row.end_date, status: row.status, activatedAt: row.activated_at });
 
@@ -575,12 +579,11 @@ async function startOnboarding(ctx: Context, employeeId: string) {
   const db = dbOf(ctx);
   const { data: existing } = await db.from("suite_records").select("id").eq("organization_id", ctx.organization.id).eq("collection", col.id).eq("employee_id", employeeId).limit(1);
   if (existing?.length) return { started: false };
-  let order = 0;
-  for (const item of onboardingSteps) {
-    order += 1;
+  const { data: person } = await db.from("employees").select("start_date").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
+  for (const item of onboardingPlan((person as { start_date: string | null } | null)?.start_date)) {
     const { data: reference, error: referenceError } = await db.rpc("suite_next_reference", { p_organization_id: ctx.organization.id, p_collection: col.id, p_prefix: col.prefix });
     fail(referenceError);
-    const data = { order, step: item.step, mandatory: item.mandatory, owner: null, dueDate: null, notes: null };
+    const data = { order: item.order, step: item.step, mandatory: item.mandatory, owner: item.owner, dueDate: item.dueDate, notes: item.phase };
     const { data: row, error } = await db.from("suite_records").insert({ organization_id: ctx.organization.id, collection: col.id, reference, status: "pending", sensitivity: col.sensitivity, employee_id: employeeId, created_by: ctx.user.id, owner_id: ctx.user.id, data }).select("*").single();
     fail(error);
     await snapshot(ctx, row as RecordRow, "Created");
@@ -679,7 +682,8 @@ async function dashboard(ctx: Context, raw: unknown) {
     case "hr":
       tiles.push({ label: "Active employees", value: await emp(["active"]), tone: "success", to: { view: "employees" } }, { label: "Onboarding", value: await emp(["onboarding"]), to: { collection: "onboarding-tasks", statuses: ["pending", "in-progress", "blocked"] } },
         { label: "Leave to approve", value: await counts(ctx, "leave-requests", ["submitted"]), tone: "warning", to: { collection: "leave-requests", statuses: ["submitted"] } }, { label: "Open absences", value: await counts(ctx, "absences", ["reported", "certified", "return-pending"]), to: { collection: "absences" } },
-        { label: "Contracts awaiting approval", value: await counts(ctx, "contracts", ["pending-approval"]), tone: "warning", to: { collection: "contracts", statuses: ["pending-approval"] } }, { label: "Open HR requests", value: await counts(ctx, "hr-requests", ["open", "in-progress"]), to: { collection: "hr-requests" } });
+        { label: "Contracts awaiting approval", value: await counts(ctx, "contracts", ["pending-approval"]), tone: "warning", to: { collection: "contracts", statuses: ["pending-approval"] } }, { label: "Open HR requests", value: await counts(ctx, "hr-requests", ["open", "in-progress"]), to: { collection: "hr-requests" } },
+        { label: "Probation reviews due", value: can(ctx, "hr.manage") ? (await probationRows(ctx)).filter((row) => row.state === "overdue" || row.state === "due-soon").length : 0, tone: "warning", to: { view: "probation" } });
       if (can(ctx, "hr.cases")) tiles.push({ label: "Open employee cases", value: await counts(ctx, "employee-cases", ["opened", "investigating", "hearing", "decision", "appeal"]), tone: "warning", to: { collection: "employee-cases" } });
       break;
     case "workforce": {
@@ -983,21 +987,73 @@ async function respond(ctx: Context, raw: unknown) {
   return { status: (data as RecordRow).status };
 }
 
+/** Leave balance for the leave year containing `on`, worked out from the employee's current contract. Hours are calculated here, never by AI. */
+async function balanceAt(ctx: Context, employeeId: string, on: string): Promise<LeaveBalance> {
+  const db = dbOf(ctx);
+  const { data: person } = await db.from("employees").select("contracted_hours, employment_type, start_date, end_date").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
+  const { data: contracts } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "contracts").eq("employee_id", employeeId).in("status", ["approved", "issued", "signed"]).limit(50);
+  const current = ((contracts ?? []) as { data: Record<string, unknown> }[]).map((row) => row.data).filter((c) => String(c.startDate ?? "") <= on && (!c.endDate || String(c.endDate) >= on)).sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))[0] ?? {};
+  const year = leaveYear(on, monthNumber(current.leaveYearStartMonth));
+  const weeklyHours = Number(current.hours ?? person?.contracted_hours ?? 40) || 0;
+  const irregular = person?.employment_type === "zero-hours" || current.contractType === "Zero-hours";
+  let worked: number | null = null;
+  if (irregular) {
+    const { data: sheets } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").eq("employee_id", employeeId).eq("status", "approved").gte("data->>periodStart", year.start).lte("data->>periodStart", year.end).limit(2000);
+    worked = ((sheets ?? []) as { data: Record<string, unknown> }[]).reduce((t, row) => t + (Number(row.data.hours) || 0), 0);
+  }
+  const { data: requests } = await db.from("suite_records").select("status, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").eq("employee_id", employeeId).eq("data->>leaveType", "Annual leave").in("status", ["approved", "submitted"]).lte("data->>startDate", year.end).gte("data->>endDate", year.start).limit(500);
+  return leaveBalanceFor({
+    year, label: year.label, weeklyHours, holidayWeeks: Number(current.holidayWeeks) || undefined, extraHours: Number(current.extraLeaveHours) || 0,
+    employmentStart: person?.start_date ?? null, employmentEnd: person?.end_date ?? null, irregularHoursWorked: worked,
+    requests: ((requests ?? []) as { status: string; data: Record<string, unknown> }[]).map((row) => ({ status: row.status, startDate: String(row.data.startDate ?? ""), endDate: String(row.data.endDate ?? row.data.startDate ?? ""), hours: Number(row.data.hours) || 0 })),
+  });
+}
+
 async function leaveBalance(ctx: Context, raw: unknown) {
   const input = z.object({ employeeId: uuid.optional() }).parse(raw ?? {});
   const me = await myEmployee(ctx);
   const target = input.employeeId ?? me?.id;
   if (!target) throw new HttpError(404, "No employee record is linked to your account.");
   if (target !== me?.id && !anyCap(ctx, ["hr.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view this balance.");
-  const { data: person } = await dbOf(ctx).from("employees").select("contracted_hours").eq("organization_id", ctx.organization.id).eq("id", target).maybeSingle();
-  const year = new Date().getUTCFullYear();
-  const { data } = await dbOf(ctx).from("suite_records").select("status, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").eq("employee_id", target).eq("data->>leaveType", "Annual leave").gte("data->>startDate", `${year}-01-01`).lte("data->>startDate", `${year}-12-31`);
-  const rows = (data ?? []) as { status: string; data: Record<string, unknown> }[];
-  const sum = (status: string) => rows.filter((row) => row.status === status).reduce((total, row) => total + Number(row.data.hours ?? 0), 0);
-  // Statutory minimum: 5.6 weeks of the contracted week. This is an indicator, not the employer's contractual entitlement.
-  const weekly = Number(person?.contracted_hours ?? 40);
-  const statutory = Math.round(weekly * 5.6 * 10) / 10;
-  return { year, entitlementHours: statutory, approvedHours: sum("approved"), pendingHours: sum("submitted"), remainingHours: Math.round((statutory - sum("approved") - sum("submitted")) * 10) / 10, note: "Based on the statutory minimum for your contracted hours. Your contract may give more." };
+  return balanceAt(ctx, target, today());
+}
+
+type ProbationRow = { employeeId: string; name: string; number: string; probationEnd: string; daysLeft: number; state: ProbationState; reviewStatus: string | null };
+/** People whose contract has a probation end date and who are still employed, with whether a probation review has been completed. */
+async function probationRows(ctx: Context): Promise<ProbationRow[]> {
+  const db = dbOf(ctx);
+  const [{ data: people }, { data: contracts }, { data: reviews }] = await Promise.all([
+    db.from("employees").select("id, first_name, last_name, employee_number").eq("organization_id", ctx.organization.id).in("status", ["onboarding", "active", "suspended"]).limit(5000),
+    db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "contracts").in("status", ["approved", "issued", "signed"]).not("employee_id", "is", null).not("data->>probationEnd", "is", null).limit(5000),
+    db.from("suite_records").select("employee_id, status").eq("organization_id", ctx.organization.id).eq("collection", "performance-reviews").eq("data->>reviewType", "Probation review").not("employee_id", "is", null).limit(5000),
+  ]);
+  const latest = new Map<string, { start: string; end: string }>();
+  for (const row of (contracts ?? []) as { employee_id: string; data: Record<string, unknown> }[]) {
+    const end = String(row.data.probationEnd ?? ""), start = String(row.data.startDate ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) continue;
+    const seen = latest.get(row.employee_id);
+    if (!seen || start > seen.start) latest.set(row.employee_id, { start, end });
+  }
+  const done = new Set<string>(), statusOf = new Map<string, string>();
+  for (const row of (reviews ?? []) as { employee_id: string; status: string }[]) { statusOf.set(row.employee_id, row.status); if (row.status === "completed" || row.status === "signed-off") done.add(row.employee_id); }
+  const asOf = today();
+  const out: ProbationRow[] = [];
+  for (const person of (people ?? []) as { id: string; first_name: string; last_name: string; employee_number: string }[]) {
+    const c = latest.get(person.id);
+    if (!c) continue;
+    const { state, daysLeft } = probationState(c.end, asOf, done.has(person.id));
+    if (state === "reviewed" && daysLeft < 0) continue;
+    if (state === "upcoming" && daysLeft > 90) continue;
+    out.push({ employeeId: person.id, name: `${person.first_name} ${person.last_name}`, number: person.employee_number, probationEnd: c.end, daysLeft, state, reviewStatus: statusOf.get(person.id) ?? null });
+  }
+  return out.sort((a, b) => a.probationEnd.localeCompare(b.probationEnd));
+}
+
+async function probation(ctx: Context) {
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Your account does not have permission to view probation.");
+  const rows = await probationRows(ctx);
+  await audit(ctx, "Probation list viewed", "suite:hr", today());
+  return { rows, dueSoonDays: DUE_SOON_DAYS };
 }
 
 /** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
@@ -1344,6 +1400,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
     case "recruitment.saveInterviewDraft": return saveInterviewDraft(ctx, input);
+    case "hr.probation": return probation(ctx);
     case "hr.absenceIndicators": return absenceIndicatorsFor(ctx, input);
     case "hr.peopleReport": return peopleReport(ctx, input);
     case "compliance.matrix": return matrix(ctx);
