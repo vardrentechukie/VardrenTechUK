@@ -1,5 +1,6 @@
 import type { Capability } from "../roles";
 import type { Collection, Field, Status, Tone, Transition } from "./types";
+import { REJECTION_REASONS } from "../../domain/recruitment.ts";
 
 const st = (rows: [string, string, Tone?][]): Status[] => rows.map(([code, label, tone]) => ({ code, label, tone: tone ?? "neutral" }));
 const tr = (from: string | string[], to: string, label: string, caps?: Capability[], note?: boolean): Transition => ({ from: Array.isArray(from) ? from : [from], to, label, caps, note });
@@ -235,7 +236,7 @@ export const collections: Collection[] = [
       tr(["applied", "screening", "interview", "offer", "vetting"], "rejected", "Do not progress", ["recruitment"], true), tr(["applied", "screening", "interview", "rejected"], "talent-pool", "Add to talent pool", ["recruitment"]), tr(["talent-pool", "rejected"], "screening", "Reconsider", ["recruitment"])],
     title: ["firstName", "lastName"], columns: ["firstName", "lastName", "vacancy", "source", "rating"],
     note: "A person moves through the stages by a human decision. Hiring creates the employee record, so nothing is typed twice.",
-    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), long("notes", "Notes")] },
+    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), pick("rejectionReason", "Reason for not progressing", [...REJECTION_REASONS], false, { hint: "Required before someone is not progressed. Keep it to the role." }), long("notes", "Notes")] },
 
   { id: "interviews", app: "recruitment", label: "Interview", plural: "Interviews", prefix: "INT", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["scheduled", "Scheduled", "info"], ["held", "Held", "success"], ["cancelled", "Cancelled"]]), initial: "scheduled",
