@@ -1,3 +1,4 @@
+import { resolveTheoConfig, theoAvailability } from "@/domain/theo/config";
 import "server-only";
 import { z } from "zod";
 import { apps, appById, moduleOf, modules, planIncludes } from "@/config/suite/apps";
@@ -16,6 +17,8 @@ import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
 import { policyCoverage, acknowledges } from "@/domain/policy-ack";
+import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
 /**
@@ -1041,6 +1044,44 @@ async function policyStatus(ctx: Context) {
   return { policies: policies.map((row) => policyCoverage(policyLite(row), staff, list)).sort((a, b) => b.outstandingTotal - a.outstandingTotal || a.title.localeCompare(b.title, "en-GB")) };
 }
 
+/** Headcount, movement, service, reporting lines and absence for HR. Aggregates only, so no individual absence record leaves the server. */
+async function peopleReport(ctx: Context, raw: unknown) {
+  const input = z.object({ export: z.boolean().optional() }).parse(raw ?? {});
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Your account does not have permission to view people reports.");
+  const db = dbOf(ctx);
+  const asOf = today();
+  const employees: ReportEmployee[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("employees").select("id, status, department, employment_type, site_ids, start_date, end_date, line_manager_id").eq("organization_id", ctx.organization.id).order("id").range(from, from + 999);
+    if (error) throw new HttpError(500, "The people report could not be loaded.");
+    const page = (data ?? []) as { id: string; status: string; department: string | null; employment_type: string; site_ids: string[] | null; start_date: string | null; end_date: string | null; line_manager_id: string | null }[];
+    for (const row of page) employees.push({ id: row.id, status: row.status, department: row.department, employmentType: row.employment_type, siteIds: row.site_ids ?? [], startDate: row.start_date, endDate: row.end_date, lineManagerId: row.line_manager_id });
+    if (page.length < 1000) break;
+  }
+  const windowStart = new Date(Date.parse(asOf) - ABSENCE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const absences: ReportAbsence[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("suite_records").select("employee_id, status, data").eq("organization_id", ctx.organization.id).eq("collection", "absences").not("employee_id", "is", null).or(`data->>endDate.is.null,data->>endDate.gte.${windowStart}`).order("id").range(from, from + 999);
+    if (error) throw new HttpError(500, "The people report could not be loaded.");
+    const page = (data ?? []) as { employee_id: string; status: string; data: Record<string, unknown> }[];
+    for (const row of page) {
+      const startDate = String(row.data.startDate ?? "");
+      const end = typeof row.data.endDate === "string" && row.data.endDate ? row.data.endDate : typeof row.data.returnDate === "string" && row.data.returnDate ? row.data.returnDate : row.status === "closed" ? startDate : null;
+      absences.push({ employeeId: row.employee_id, type: String(row.data.absenceType ?? "Other"), startDate, endDate: end });
+    }
+    if (page.length < 1000) break;
+  }
+  const { data: siteRows, error: siteError } = await db.from("sites").select("id, name").eq("organization_id", ctx.organization.id).limit(2000);
+  if (siteError) throw new HttpError(500, "The people report could not be loaded.");
+  const report = buildPeopleReport({ employees, absences, siteNames: Object.fromEntries(((siteRows ?? []) as { id: string; name: string }[]).map((site) => [site.id, site.name])), asOf });
+  if (input.export) {
+    await audit(ctx, "People report exported", "suite:hr", asOf);
+    return { report, filename: `people-report-${asOf}.csv`, csv: toCsv(peopleReportRows(report)) };
+  }
+  await audit(ctx, "People report viewed", "suite:hr", asOf);
+  return { report };
+}
+
 async function labourCosts(ctx: Context, raw: unknown) {
   const input = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(raw);
   if (!anyCap(ctx, ["payroll.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view labour costs.");
@@ -1158,11 +1199,12 @@ async function appsList(ctx: Context) {
 
 /**
  * Theo's availability for this person. Access is checked here on the server, not by hiding the bubble.
- * Theo has no AI backend yet, so this reports that honestly; nothing here calls an AI provider.
+ * This only reports configuration; it never calls the AI provider (see src/server/theo).
  */
 async function theoStatus(ctx: Context) {
   requireCapability(ctx, "ai.theo");
-  return { enabled: false as const, reason: "Theo has not been switched on for your organisation yet." };
+  const availability = theoAvailability(resolveTheoConfig(), ctx.organization.id);
+  return availability.enabled ? { enabled: true as const, maxInputChars: availability.config.limits.maxInputChars } : { enabled: false as const, reason: availability.reason };
 }
 
 async function tasks(ctx: Context) {
@@ -1309,6 +1351,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "hr.myPolicies": return myPolicies(ctx);
     case "hr.acknowledgePolicy": return acknowledgePolicy(ctx, input);
     case "hr.policyStatus": return policyStatus(ctx);
+    case "hr.peopleReport": return peopleReport(ctx, input);
     case "compliance.matrix": return matrix(ctx);
     case "recruitment.hire": return hire(ctx, input);
     case "payroll.export": return exportPayroll(ctx, input);
