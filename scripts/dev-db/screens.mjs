@@ -22,7 +22,7 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const sessions = new Map();
 for (const [who, path, name] of targets) {
-  if (filter && !name.includes(filter)) continue;
+  if (filter && !new RegExp(filter).test(name)) continue;
   if (!sessions.has(who)) sessions.set(who, await login(who));
   for (const [label, viewport] of Object.entries(sizes)) {
     const context = await browser.newContext({ viewport, colorScheme: theme === "dark" ? "dark" : "light", deviceScaleFactor: 1, isMobile: label === "mobile", hasTouch: label !== "desktop" });

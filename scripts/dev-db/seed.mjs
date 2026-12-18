@@ -115,13 +115,22 @@ async function seedOrg(def, people) {
   }
 
   const reporter = employees.find((e) => e.userId)?.userId ?? owner.id;
-  const categories = ["Theft", "Anti-social behaviour", "Trespass", "Fire alarm activation", "Medical", "Suspicious behaviour", "Aggression", "Health and safety hazard"];
+  const categories = [["Crime", "Theft"], ["Security", "Trespass"], ["Fire", "Fire alarm activation"], ["Medical", "First aid given"], ["Security", "Suspicious activity"], ["Crime", "Assault"], ["Health and safety", "Hazard identified"], ["Operational", "Alarm activation"]];
+  const reporterName = employees.find((e) => e.userId)?.name ?? "Synthetic officer";
   for (let i = 0; i < 24; i += 1) {
     const occurred = new Date(now.getTime() - i * 9 * 3600_000 - Math.floor(rnd() * 3600_000));
     const status = i < 6 ? "open" : i < 10 ? "in-review" : "closed";
-    await db.query("insert into incidents (organization_id,site_id,reference,title,category,priority,status,description,location,details,occurred_at,reported_by,assigned_to) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'{}'::jsonb,$10,$11,$12)",
-      [orgId, siteIds[i % siteIds.length], `INC-${def.slug.slice(0, 2).toUpperCase()}-${2000 + i}`, `${categories[i % categories.length]} reported`, categories[i % categories.length], i % 11 === 0 ? "critical" : i % 4 === 0 ? "urgent" : "routine", status, "Synthetic record created for interface testing. No real person or event.", pick(["Main entrance", "Loading bay", "Car park level 2", "Reception", "Perimeter fence"]), occurred, reporter, reporter]);
+    const [category, sub] = categories[i % categories.length];
+    const priority = i % 11 === 0 ? "critical" : i % 4 === 0 ? "urgent" : "routine";
+    const siteId = siteIds[i % siteIds.length];
+    const reference = `INC-${def.slug.slice(0, 2).toUpperCase()}-${2000 + i}`;
+    const summary = "Synthetic record created for interface testing. No real person or event.";
+    // The application reads incidents from this document, so it has the same shape the app writes.
+    const details = { id: reference, ref: reference, category, sub, title: `${sub} reported`, priority, siteId, zone: "General", status: status === "open" ? "open" : status === "closed" ? "closed" : "awaiting-review", state: status === "open" ? "submitted" : status === "closed" ? "closed" : "in-review", reportedAt: occurred.toISOString(), reportedBy: reporterName, summary, assigned: [], linked: [], timeline: [], discipline: "Security" };
+    await db.query("insert into incidents (organization_id,site_id,reference,title,category,priority,status,description,location,details,occurred_at,reported_by,assigned_to) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13)",
+      [orgId, siteId, reference, details.title, category, priority, status, summary, pick(["Main entrance", "Loading bay", "Car park level 2", "Reception", "Perimeter fence"]), JSON.stringify(details), occurred, reporter, reporter]);
   }
+
 
   // suite records through the generic engine's table
   const refs = {};
