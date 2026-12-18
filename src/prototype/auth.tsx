@@ -16,6 +16,7 @@ import { OrganizationSelectionRequired, MfaEnrollmentRequired, PasswordChangeReq
 import { AccountSecurity } from "./account-security";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useVardren, D } from "./store";
+import { applyWorkspaceSession } from "./apply-login";
 import { loadLaunchChecklist } from "./onboarding/api";
 
 type Step = "org" | "email" | "password" | "mfa" | "device" | "site" | "recover" | "recover-sent" | "recover-update" | "signup" | "signup-sent" | "locked" | "change-password";
@@ -171,29 +172,7 @@ export function AuthFlow() {
       else setErr(error instanceof Error ? error.message : "Could not change your password.");
     } finally { setBusy(false); }
   };
-  const applyLogin = (result: LoginResult) => {
-    s.prepareWorkspace();
-    D.me.id = result.officer.id;
-    D.me.name = result.officer.name;
-    D.me.collar = result.officer.collarNumber;
-    D.me.sia = result.officer.siaLicence;
-    D.me.device = "This browser · local session";
-    D.ORG.name = result.organizationName;
-    D.ORG.tenants.splice(0,D.ORG.tenants.length,result.organizationName);
-    D.ORG.id = result.officer.organisationId;
-    D.sites.splice(0, D.sites.length, ...result.sites.map((site) => ({
-      ...site,env:(site.environment??s.env.id) as typeof s.env.id,client:site.client??result.organizationName,zones:site.zones?.length?site.zones:["General"],jurisdiction:(site.jurisdiction??"scotland") as typeof s.jurisdiction.id,town:site.region,
-    })));
-    D.incidents.splice(0, D.incidents.length, ...result.incidents);
-    D.evidence.splice(0, D.evidence.length, ...result.evidence);
-    s.setAuthenticatedRoleId(result.officer.roleId??({ officer: "security-officer", supervisor: "supervisor", controller: "control-operator", admin: "org-admin" } as const)[result.officer.role]);
-    if(result.preferences)s.applyPreferences(result.preferences);
-    s.setGrantedCapabilities(result.officer.capabilities ?? []);
-    s.replaceIncidents(result.incidents);
-    s.setEvidence(result.evidence);
-    s.setBackendIdentity(`${result.officer.organisationId}/${result.officer.id}`);
-    s.setBackendUser(result.officer.name);
-  };
+  const applyLogin = (result: LoginResult) => applyWorkspaceSession(s, result);
   React.useEffect(()=>{
     if(dataSource!=="api")return;
     if(new URLSearchParams(window.location.search).has("auth")){queueMicrotask(()=>setChecking(false));return;}

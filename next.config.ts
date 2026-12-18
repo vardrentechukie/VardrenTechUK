@@ -52,10 +52,10 @@ const nextConfig: NextConfig = isExport
           { source: "/modules/analytics", destination: "/modules/reports", permanent: true },
         ];
       },
-      // /login and the signed-in /company workspace use the same application as /app. Their addresses stay as typed; the page reads them.
+      // /login uses the same application as /app, and its address stays as typed. The signed-in /company workspace has its own routes.
       async rewrites() {
         return {
-          beforeFiles: [{ source: "/login", destination: "/prototype" }, { source: "/company", destination: "/prototype" }, { source: "/company/:path*", destination: "/prototype" }],
+          beforeFiles: [{ source: "/login", destination: "/prototype" }],
           afterFiles: [{ source: "/app", destination: "/prototype" }],
           fallback: [],
         };

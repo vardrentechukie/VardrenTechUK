@@ -2,7 +2,7 @@
 
 Central tracker for the redesign. Updated in each stage's pull request. Status words are literal: **done** means implemented and verified as stated; **partial**, **blocked** and **not started** are used where they apply.
 
-Last updated: 18 December 2026 (stage 1).
+Last updated: 18 December 2026 (stage 2).
 
 ## Stages
 
@@ -12,8 +12,8 @@ Last updated: 18 December 2026 (stage 1).
 | 0 | Inventory and plan | done | artifact "Vardren UI redesign plan" |
 | W | White-label removal and single brand configuration | done (separate thread) | #50 |
 | L | Mobile lock screen investigation and removal | done (separate thread) | #48 |
-| 1 | Design system foundation | **done** except items under "Known limitations" | this PR |
-| 2 | App Router architecture and company shell | not started | |
+| 1 | Design system foundation | **done** except items under "Known limitations" | #54 |
+| 2 | App Router architecture and company shell | **partial**: routes, server session, shell and tests done; see "Stage 2: scope and what is not done" | this PR (stacked on #54) |
 | 3 | Authentication and launchpad | not started | |
 | 4 | Workforce | not started | |
 | 5 | HR and recruitment | not started | |
@@ -36,13 +36,29 @@ Last updated: 18 December 2026 (stage 1).
 - **Visual and accessibility tests**: `npm run test:visual` builds nothing itself; run `npm run build-storybook` first. It opens every story in light, dark and control, fails on serious or critical axe violations (WCAG 2.2 AA tags) and compares screenshots with the committed baselines.
 - **Token tests** (`tests/design-tokens.test.mjs`, in `test:workflows`): contrast of 19 key foreground and background pairs in all three appearances, token coverage, gradient and brand parity, theme resolution and boot-script safety.
 
+## Stage 2: what changed
+
+- **Real routes for the company workspace.** `/company`, `/company/[application]` (opens the first section), `/company/[application]/[section]`, `/company/notifications` and `/company/profile` are App Router pages with route-level `loading`, `error` and `not-found` states, `Link` navigation, browser history and deep links. The rewrite that served `/company/*` from the old single-page application is removed. `/login`, `/app` and `/[company]` still use the old application until stage 3; once signed in they send people to `/company` (to the requested page when `?next=` is a safe `/company` path).
+- **Server-side session and authorisation.** `src/app/company/layout.tsx` calls `loadCompany()` (`src/server/company-session.ts`), which runs the existing `context()` (session, organisation membership, MFA, device lock, suspension) and `suite.apps` (role and plan entitlement) once per request. Signed-out visitors are redirected to `/login?next=` with the page they asked for. A page whose application is not in the person's entitled list, or whose section does not exist, is not found; folded sections redirect to the section that now holds them. `src/proxy.ts` only forwards the requested path.
+- **Active organisation.** Still chosen at sign-in, now also kept in an httpOnly `vardren_org` cookie set by `POST /api/session/organisation`, which checks membership and same origin. The cookie is only a hint: `context()` re-checks membership on every request, and a forged value for another company shows an error, not that company's data (tested).
+- **Shell** (`src/components/company`): 48px header with breadcrumbs, search (Ctrl or Cmd + K), New, notifications and an account menu with Light, Dark and Match this device; application sidebar (collapsible, remembered); contextual section navigation; phone bottom bar, menu and section sheets; skip link; Theo bubble for administrators, schedulers and payroll roles as before. Flat panels, 1px borders and 32px controls replace the floating glass panels and pill buttons in the shell itself.
+- **Old screen engine removed.** `src/prototype/suite/workspace.tsx` is deleted; its section renderer moved to `src/components/company/section-view.tsx` and its search to `search.tsx`. The suite views themselves (roster, directory, collections) are unchanged and move in stages 4 to 6.
+- **Transitional legacy host** (`src/components/company/legacy-host.tsx`). Incidents, occurrence book, intelligence, control, records, insights, codes, administration, notifications and the phone screens (pocket notebook, profile) still read the shared prototype store. The host signs that store in from the same server session (`applyWorkspaceSession`, extracted from the sign-in flow) and renders the section. It shrinks as stages 7 to 9 move those sections onto their own routes.
+
+## Stage 2: scope and what is not done
+
+- **Not done in stage 2:** organisation switcher (stage 3, with `/select-organisation`); favourites and recents; detail-panel slot and a shared page header component (introduced with the workforce and HR stages, where the first real detail panels are); the notification bell shows an unread count only after a legacy section has loaded, because notifications are still held in the legacy store; section addresses still use the existing section ids, so the target tree in `src/config/routes.ts` (for example `/company/people/employees/[id]` record pages) is not fully reached yet. Record-level pages arrive with each workspace stage.
+- **Existing views keep their old look.** Pill buttons, large radii and hard-coded chip colours inside suite views and legacy sections are retuned in the stage that owns each view; this stage changes the frame around them.
+- **Not-found pages return HTTP 200.** With streaming, the status line is sent before the section is validated. The page shows the not-found state, but crawlers and monitors will see 200. These pages are private and `noindex`, so this is cosmetic; revisit if the platform adds uptime checks on deep links.
+- **Locked devices** (PIN lock, server answer 423 on first load) are sent to `/login?reason=locked`, where the existing lock step handles them; the in-shell lock overlay works once the shell is open.
+
 ## Routes completed
 
-None yet. Stage 2 starts the route migration.
+`/company`, `/company/[application]`, `/company/[application]/[section]` (all 18 applications and about 150 sections), `/company/notifications`, `/company/profile`.
 
 ## Components migrated
 
-New components only. Existing components still use their earlier shapes (pill buttons, large radii); they are retuned with the shell in stage 2 so the change is seen in context.
+New in stage 2: `CompanyShell`, `Sidebar`, `SectionNav`, `MobileBar`, `MenuSheet`, `SectionsSheet`, `NewSheet`, `CompanySearch`, `SectionView`, `LegacyHost`. Existing suite views and legacy sections are unchanged and still use their earlier shapes.
 
 ## White-label functionality removed
 
@@ -50,11 +66,13 @@ Done in #50 (separate thread). This branch is stacked on it and adds nothing whi
 
 ## Database migrations
 
-None in stages A and 1. No migration has been applied anywhere.
+None in stages A, 1 and 2. No migration has been applied anywhere.
 
 ## Security findings
 
 - Lock screen "any four digits unlock": handled in #48 by its own thread.
+- Stage 2: tenant isolation of the new routes is tested end to end (a Harbour administrator holding a forged cookie for Northgate's organisation id sees an error and no Northgate data; the organisation route refuses another company's id and other origins). Role scope is tested (an officer opening `/company/payroll/...` gets not found).
+- Stage 2: the seed produced incidents with an empty `details` document, which crashed the legacy Incidents screen on main as well; fixed in the dev-environment seed (the application reads incidents from that document).
 - Dev environment: scripts refuse non-local databases; synthetic accounts use real sign-up and TOTP enrolment, so authentication and tenant isolation are exercised, not bypassed.
 
 ## Screenshots
@@ -72,6 +90,18 @@ Before and after captures are kept in the project files under `ui-redesign/scree
 | Storybook build | pass |
 | `playwright test` (axe and screenshots, 8 stories x 3 appearances) | pass; baselines generated in this stage, so this run proves accessibility, not regression |
 | Database-backed suites (`test:isolation`, `test:sql`) | not run in this stage |
+
+## Tests executed in stage 2
+
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit` | pass |
+| ESLint on the new folders | pass (warnings only, in legacy files that were already there) |
+| `npm run test:workflows` | 254 of 254 pass (adds `tests/company-routes.test.mjs`) |
+| `next build` (production, Cache Components) | pass; `/company` routes are partial prerender |
+| `npm run test:e2e` against the synthetic environment (10 tests: signed-out redirect, deep links, history, reload, not-found, officer scope, forged organisation cookie, cross-site refusal, theme persistence, keyboard search, axe serious/critical in light and dark) | pass |
+| Real sign-in through the login screen (password then TOTP) as a scheduler, from a deep link | lands on the deep link (manual script, not committed: it needs the dev branch's TOTP helper) |
+| Database-backed suites (`test:isolation`, `test:sql`) | not run |
 
 ## Known limitations and outstanding
 
