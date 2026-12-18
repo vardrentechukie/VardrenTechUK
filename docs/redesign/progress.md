@@ -109,7 +109,7 @@ Before and after captures are kept in the project files under `ui-redesign/scree
 - No ESLint rule yet blocks new raw colours; planned with the stage 2 shell so existing violations can be fixed first.
 - Screenshot baselines are Linux Chromium; other platforms may differ by anti-aliasing.
 - Storage uploads and realtime chat signals are not available in the local environment.
-- Theo's avatar PNG has not been received (see project thread); a neutral placeholder is used until it arrives.
+- Theo's avatar (supplied by Kyle) is in use for the floating button, panel header and Theo's replies (`src/components/brand/theo-avatar.tsx`, assets in `public/theo`, 192px and 64px WebP). The dedicated Theo workspace (stage 10) will reuse it.
 
 ## Architectural decisions
 
