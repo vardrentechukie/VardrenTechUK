@@ -16,6 +16,7 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
 import { toCsv } from "@/lib/csv";
@@ -325,6 +326,12 @@ async function businessRules(ctx: Context, col: Collection, existing: RecordRow 
 async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to: string) {
   if (col.id === "contracts" && to === "issued") {
     // Issuing needs an approved contract; the transition table already guarantees the status.
+  }
+  if (col.id === "leave-requests" && to === "approved" && row.employee_id && row.data.leaveType === "Annual leave" && row.data.startDate) {
+    const balance = await balanceAt(ctx, row.employee_id, String(row.data.startDate));
+    const mine = hoursInYear({ startDate: String(row.data.startDate), endDate: String(row.data.endDate ?? row.data.startDate), hours: Number(row.data.hours) || 0 }, { start: balance.leaveYearStart, end: balance.leaveYearEnd });
+    const left = Math.round((balance.entitlementHours - balance.approvedHours - mine) * 10) / 10;
+    if (left < 0) throw new HttpError(409, `This request is ${-left} hours more than the leave remaining for ${balance.year} (${balance.entitlementHours} hours entitlement, ${balance.approvedHours} already approved). Reduce the request, or record any carried-over or additional hours on the employee's contract first.`);
   }
   if (col.id === "absences" && (to === "certified" || to === "closed")) {
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
@@ -978,21 +985,35 @@ async function respond(ctx: Context, raw: unknown) {
   return { status: (data as RecordRow).status };
 }
 
+/** Leave balance for the leave year containing `on`, worked out from the employee's current contract. Hours are calculated here, never by AI. */
+async function balanceAt(ctx: Context, employeeId: string, on: string): Promise<LeaveBalance> {
+  const db = dbOf(ctx);
+  const { data: person } = await db.from("employees").select("contracted_hours, employment_type, start_date, end_date").eq("organization_id", ctx.organization.id).eq("id", employeeId).maybeSingle();
+  const { data: contracts } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "contracts").eq("employee_id", employeeId).in("status", ["approved", "issued", "signed"]).limit(50);
+  const current = ((contracts ?? []) as { data: Record<string, unknown> }[]).map((row) => row.data).filter((c) => String(c.startDate ?? "") <= on && (!c.endDate || String(c.endDate) >= on)).sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))[0] ?? {};
+  const year = leaveYear(on, monthNumber(current.leaveYearStartMonth));
+  const weeklyHours = Number(current.hours ?? person?.contracted_hours ?? 40) || 0;
+  const irregular = person?.employment_type === "zero-hours" || current.contractType === "Zero-hours";
+  let worked: number | null = null;
+  if (irregular) {
+    const { data: sheets } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").eq("employee_id", employeeId).eq("status", "approved").gte("data->>periodStart", year.start).lte("data->>periodStart", year.end).limit(2000);
+    worked = ((sheets ?? []) as { data: Record<string, unknown> }[]).reduce((t, row) => t + (Number(row.data.hours) || 0), 0);
+  }
+  const { data: requests } = await db.from("suite_records").select("status, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").eq("employee_id", employeeId).eq("data->>leaveType", "Annual leave").in("status", ["approved", "submitted"]).lte("data->>startDate", year.end).gte("data->>endDate", year.start).limit(500);
+  return leaveBalanceFor({
+    year, label: year.label, weeklyHours, holidayWeeks: Number(current.holidayWeeks) || undefined, extraHours: Number(current.extraLeaveHours) || 0,
+    employmentStart: person?.start_date ?? null, employmentEnd: person?.end_date ?? null, irregularHoursWorked: worked,
+    requests: ((requests ?? []) as { status: string; data: Record<string, unknown> }[]).map((row) => ({ status: row.status, startDate: String(row.data.startDate ?? ""), endDate: String(row.data.endDate ?? row.data.startDate ?? ""), hours: Number(row.data.hours) || 0 })),
+  });
+}
+
 async function leaveBalance(ctx: Context, raw: unknown) {
   const input = z.object({ employeeId: uuid.optional() }).parse(raw ?? {});
   const me = await myEmployee(ctx);
   const target = input.employeeId ?? me?.id;
   if (!target) throw new HttpError(404, "No employee record is linked to your account.");
   if (target !== me?.id && !anyCap(ctx, ["hr.manage", "workforce.manage"])) throw new HttpError(403, "Your account does not have permission to view this balance.");
-  const { data: person } = await dbOf(ctx).from("employees").select("contracted_hours").eq("organization_id", ctx.organization.id).eq("id", target).maybeSingle();
-  const year = new Date().getUTCFullYear();
-  const { data } = await dbOf(ctx).from("suite_records").select("status, data").eq("organization_id", ctx.organization.id).eq("collection", "leave-requests").eq("employee_id", target).eq("data->>leaveType", "Annual leave").gte("data->>startDate", `${year}-01-01`).lte("data->>startDate", `${year}-12-31`);
-  const rows = (data ?? []) as { status: string; data: Record<string, unknown> }[];
-  const sum = (status: string) => rows.filter((row) => row.status === status).reduce((total, row) => total + Number(row.data.hours ?? 0), 0);
-  // Statutory minimum: 5.6 weeks of the contracted week. This is an indicator, not the employer's contractual entitlement.
-  const weekly = Number(person?.contracted_hours ?? 40);
-  const statutory = Math.round(weekly * 5.6 * 10) / 10;
-  return { year, entitlementHours: statutory, approvedHours: sum("approved"), pendingHours: sum("submitted"), remainingHours: Math.round((statutory - sum("approved") - sum("submitted")) * 10) / 10, note: "Based on the statutory minimum for your contracted hours. Your contract may give more." };
+  return balanceAt(ctx, target, today());
 }
 
 /** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
