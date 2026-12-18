@@ -382,7 +382,6 @@ export function Profile() {
           <ListRow icon={Building2} title={`Change ${s.terms.site.toLowerCase()}`} meta={s.site.name} onClick={() => s.setSurface("auth")} />
           <ListRow icon={ShieldCheck} title="Privacy and data use" meta="How Vardren uses your information" onClick={() => s.nav.push("documents")} />
           <ListRow icon={Lock} title="Lock session" onClick={async () => {
-            if (dataSource === "mock") { s.setLocked(true); return; }
             try { await s.flushWrites(); } catch { /* unsynced changes stay queued on this device */ }
             window.dispatchEvent(new Event("vardren:lock"));
           }} />
