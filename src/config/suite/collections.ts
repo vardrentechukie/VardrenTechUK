@@ -1,5 +1,6 @@
 import type { Capability } from "../roles";
 import type { Collection, Field, Status, Tone, Transition } from "./types";
+import { REJECTION_REASONS } from "../../domain/recruitment.ts";
 
 const st = (rows: [string, string, Tone?][]): Status[] => rows.map(([code, label, tone]) => ({ code, label, tone: tone ?? "neutral" }));
 const tr = (from: string | string[], to: string, label: string, caps?: Capability[], note?: boolean): Transition => ({ from: Array.isArray(from) ? from : [from], to, label, caps, note });
@@ -38,14 +39,14 @@ export const collections: Collection[] = [
       tr("approved", "issued", "Issue to employee", manageHr), tr("issued", "signed", "Record signature", manageHr), tr(["signed", "issued"], "superseded", "Supersede with variation", manageHr, true), tr("signed", "ended", "End contract", manageHr, true)],
     title: ["template", "contractType"], columns: ["template", "contractType", "startDate", "endDate", "hours"],
     note: "A contract must be approved before it can be issued. Approved contracts are never edited: a variation is a new contract that supersedes the old one, and every earlier version is kept.",
-    fields: [pick("template", "Template", ["Permanent", "Fixed term", "Zero hours", "Part time", "Contractor", "Variation letter"], true), pick("contractType", "Contract type", ["Permanent", "Fixed-term", "Zero-hours", "Part-time", "Contractor", "Agency"], true), date("startDate", "Start date", true), date("endDate", "End date (fixed term)"), date("probationEnd", "Probation ends"), num("hours", "Contracted hours per week"), money("rate", "Hourly rate (£)"), money("salary", "Annual salary (£)"), num("noticeWeeks", "Notice period (weeks)"), long("terms", "Special terms")] },
+    fields: [pick("template", "Template", ["Permanent", "Fixed term", "Zero hours", "Part time", "Contractor", "Variation letter"], true), pick("contractType", "Contract type", ["Permanent", "Fixed-term", "Zero-hours", "Part-time", "Contractor", "Agency"], true), date("startDate", "Start date", true), date("endDate", "End date (fixed term)"), date("probationEnd", "Probation ends"), num("hours", "Contracted hours per week"), money("rate", "Hourly rate (£)"), money("salary", "Annual salary (£)"), num("noticeWeeks", "Notice period (weeks)"), num("holidayWeeks", "Holiday entitlement (weeks, including bank holidays)", false, { hint: "Leave blank for the statutory minimum of 5.6 weeks" }), pick("leaveYearStartMonth", "Leave year starts", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]), num("extraLeaveHours", "Extra leave hours this leave year", false, { hint: "Carried over or additionally granted" }), long("terms", "Special terms")] },
 
   { id: "onboarding-tasks", app: "hr", label: "Onboarding step", plural: "Onboarding", prefix: "ONB", sensitivity: "hr", read: ["hr.manage", "compliance.manage"], write: manageCompliance, self: true, employee: "required",
     statuses: st([["pending", "To do", "warning"], ["in-progress", "In progress", "info"], ["done", "Complete", "success"], ["blocked", "Blocked", "critical"]]), initial: "pending",
     transitions: [tr(["pending", "blocked"], "in-progress", "Start", manageCompliance), tr(["pending", "in-progress"], "done", "Mark complete", manageCompliance), tr(["pending", "in-progress"], "blocked", "Block", manageCompliance, true), tr("done", "pending", "Reopen", manageHr, true)],
     title: ["step"], columns: ["order", "step", "owner", "dueDate"],
     note: "Employees who have not completed the mandatory steps are blocked from shift assignment.",
-    fields: [num("order", "Order"), pick("step", "Step", ["Personal information", "Right to work", "Vetting", "Licensing", "Employment contract", "Payroll information", "Induction", "Equipment", "Activation"], true), yes("mandatory", "Mandatory before deployment"), text("owner", "Responsible team"), date("dueDate", "Due"), long("notes", "Notes")] },
+    fields: [num("order", "Order"), pick("step", "Step", ["Personal information", "Right to work", "Vetting", "Licensing", "Employment contract", "Payroll information", "Buddy assigned", "Equipment", "Induction", "Activation", "First-week plan agreed", "30-day check-in", "60-day check-in", "90-day check-in"], true), yes("mandatory", "Mandatory before deployment"), text("owner", "Responsible team"), date("dueDate", "Due"), long("notes", "Notes")] },
 
   { id: "leave-requests", app: "hr", label: "Leave request", plural: "Leave", prefix: "LVE", sensitivity: "hr", read: ["hr.manage", "workforce.manage"], write: hrOrWork, self: true, selfCreate: true, employee: "required",
     statuses: st([["submitted", "Awaiting approval", "warning"], ["approved", "Approved", "success"], ["declined", "Declined", "critical"], ["cancelled", "Cancelled"]]), initial: "submitted", locked: ["approved", "declined", "cancelled"],
@@ -72,7 +73,7 @@ export const collections: Collection[] = [
     statuses: st([["scheduled", "Scheduled", "info"], ["in-progress", "In progress", "warning"], ["completed", "Completed", "success"], ["signed-off", "Signed off", "success"]]), initial: "scheduled", locked: ["signed-off"],
     transitions: [tr("scheduled", "in-progress", "Start", manageHr), tr("in-progress", "completed", "Complete", manageHr), tr("completed", "signed-off", "Sign off", manageHr)],
     title: ["reviewType", "reviewDate"], columns: ["reviewType", "reviewDate", "reviewer", "rating"],
-    fields: [pick("reviewType", "Review type", ["Probation review", "Annual appraisal", "One-to-one", "Performance improvement plan", "Competency assessment", "Management review"], true), date("reviewDate", "Date", true), person("reviewer", "Reviewer"), pick("rating", "Overall rating", ["Exceeds", "Meets", "Partly meets", "Does not meet", "Not rated"]), long("objectives", "Objectives"), long("feedback", "Feedback"), long("actions", "Agreed actions")] },
+    fields: [pick("reviewType", "Review type", ["Probation review", "Annual appraisal", "One-to-one", "Performance improvement plan", "Competency assessment", "Management review"], true), date("reviewDate", "Date", true), person("reviewer", "Reviewer"), pick("rating", "Overall rating", ["Exceeds", "Meets", "Partly meets", "Does not meet", "Not rated"]), long("selfAssessment", "Employee self-assessment", false, { hint: "Written by the employee" }), long("managerAssessment", "Manager's assessment"), long("objectives", "Objectives"), long("feedback", "Feedback"), long("actions", "Agreed actions"), date("discussedOn", "Discussed with the employee on"), when("employeeAcknowledgedAt", "Employee acknowledged at")] },
 
   { id: "occupational-health", app: "hr", label: "Occupational health record", plural: "Occupational health", prefix: "OHR", sensitivity: "health", read: ["hr.health"], write: ["hr.health"], employee: "required",
     statuses: st([["referred", "Referred", "info"], ["assessed", "Assessed", "warning"], ["adjustments", "Adjustments in place", "success"], ["closed", "Closed"]]), initial: "referred",
@@ -94,7 +95,7 @@ export const collections: Collection[] = [
 
   { id: "policy-acknowledgements", app: "hr", label: "Acknowledgement", plural: "Acknowledgements", prefix: "ACK", sensitivity: "standard", read: ["hr.manage"], write: ["hr.manage"], self: true, selfCreate: true, employee: "required",
     statuses: st([["acknowledged", "Acknowledged", "success"]]), initial: "acknowledged", locked: ["acknowledged"], title: ["policy", "version"], columns: ["policy", "version", "acknowledgedAt"],
-    fields: [text("policy", "Policy", true), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
+    fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
 
   { id: "hr-requests", app: "hr", label: "HR request", plural: "HR requests", prefix: "HRQ", sensitivity: "hr", read: ["hr.manage"], write: manageHr, self: true, selfCreate: true, employee: "required",
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
@@ -106,8 +107,8 @@ export const collections: Collection[] = [
     statuses: st([["notified", "Leaver notified", "warning"], ["in-progress", "Leaving tasks open", "info"], ["completed", "Left", "success"]]), initial: "notified",
     transitions: [tr("notified", "in-progress", "Begin leaving tasks", manageHr), tr(["notified", "in-progress"], "completed", "Complete and deactivate", manageHr, true)],
     title: ["reason"], columns: ["reason", "lastDay", "noticeGiven"],
-    note: "Completing a leaver deactivates the employee. Their operational records are kept.",
-    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
+    note: "Completing a leaver on or after their last working day deactivates the employee and removes their access to this company. Equipment, holiday settlement and final pay instructions must be recorded first. Their operational records are kept.",
+    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked (done for you on completion)"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
 
   // ---------------------------------------------------------------- WORKFORCE
   { id: "shifts", app: "workforce", label: "Shift", plural: "Shifts", prefix: "SHF", sensitivity: "standard", read: ["workforce.read"], write: manageWork, self: true, employee: "optional", site: "required",
@@ -235,13 +236,20 @@ export const collections: Collection[] = [
       tr(["applied", "screening", "interview", "offer", "vetting"], "rejected", "Do not progress", ["recruitment"], true), tr(["applied", "screening", "interview", "rejected"], "talent-pool", "Add to talent pool", ["recruitment"]), tr(["talent-pool", "rejected"], "screening", "Reconsider", ["recruitment"])],
     title: ["firstName", "lastName"], columns: ["firstName", "lastName", "vacancy", "source", "rating"],
     note: "A person moves through the stages by a human decision. Hiring creates the employee record, so nothing is typed twice.",
-    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), long("notes", "Notes")] },
+    fields: [text("firstName", "First name", true), text("lastName", "Last name", true), f("email", "Email", "email", { required: true }), f("phone", "Phone", "phone"), text("vacancy", "Vacancy reference"), pick("source", "Source", ["Careers page", "Referral", "Job board", "Agency", "Walk-in", "Other"]), pick("rating", "Screening rating", ["Strong", "Good", "Mixed", "Weak"]), yes("rightToWorkClaimed", "States they can work in the UK"), yes("holdsSia", "States they hold a relevant SIA licence"), pick("rejectionReason", "Reason for not progressing", [...REJECTION_REASONS], false, { hint: "Required before someone is not progressed. Keep it to the role." }), long("notes", "Notes")] },
 
   { id: "interviews", app: "recruitment", label: "Interview", plural: "Interviews", prefix: "INT", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["scheduled", "Scheduled", "info"], ["held", "Held", "success"], ["cancelled", "Cancelled"]]), initial: "scheduled",
     transitions: [tr("scheduled", "held", "Record scorecard", ["recruitment"]), tr("scheduled", "cancelled", "Cancel", ["recruitment"], true)],
     title: ["applicant", "when"], columns: ["applicant", "when", "interviewers", "total"],
     fields: [text("applicant", "Applicant reference", true), when("when", "Date and time", true), text("interviewers", "Interviewers"), text("location", "Location or link"), pick("experience", "Experience", ["1", "2", "3", "4", "5"]), pick("communication", "Communication", ["1", "2", "3", "4", "5"]), pick("judgement", "Judgement", ["1", "2", "3", "4", "5"]), pick("fit", "Role fit", ["1", "2", "3", "4", "5"]), pick("total", "Overall", ["Strong hire", "Hire", "Unsure", "No hire"]), long("notes", "Interview notes")] },
+
+  { id: "interview-plans", app: "recruitment", label: "Interview plan", plural: "Interview plans", prefix: "IPL", sensitivity: "standard", read: ["recruitment"], write: ["recruitment"],
+    statuses: st([["draft", "Draft: review before use", "warning"], ["approved", "Approved for interviews", "success"], ["retired", "Retired"]]), initial: "draft", locked: ["approved", "retired"],
+    transitions: [tr("draft", "approved", "Approve for interviews", ["recruitment"], true), tr(["draft", "approved"], "retired", "Retire", ["recruitment"], true)],
+    title: ["title"], columns: ["title", "vacancy", "source"],
+    note: "Every candidate for a role is asked the same questions, and every question must be about the job. A plan drafted by Theo is an AI-generated draft: someone must read and edit every question and confirm it before it can be used. Theo never scores or ranks candidates.",
+    fields: [text("title", "Plan", true), text("vacancy", "Vacancy reference"), pick("source", "Written by", ["A person", "Drafted by Theo (AI)"], true), long("questions", "Questions and what a good answer shows", true), yes("reviewConfirmed", "I have read every question; each is about the job and suitable for every candidate")] },
 
   { id: "offers", app: "recruitment", label: "Offer", plural: "Offers", prefix: "OFR", sensitivity: "hr", read: ["recruitment"], write: ["recruitment"],
     statuses: st([["draft", "Draft"], ["approved", "Approved", "info"], ["sent", "Sent", "warning"], ["accepted", "Accepted", "success"], ["declined", "Declined", "critical"]]), initial: "draft", locked: ["sent", "accepted", "declined"],

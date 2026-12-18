@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson, cleanText, shortName } from "@/domain/theo/sanitise";
+import { COMPETENCIES, validateQuestions } from "@/domain/interview-plan";
 
 /**
  * Theo's tool registry. Theo never touches the database: every tool calls an existing Vardren action through `run`, which in
@@ -145,7 +146,42 @@ const proposePublish = tool({
   },
 });
 
-export const toolSpecs: readonly Spec<z.ZodType>[] = [getRoster, findCover, findEmployee, labourCosts, leaveBalance, proposeAssignment, proposePublish];
+const findVacancy = tool({
+  name: "find_vacancy",
+  kind: "read",
+  anyOf: ["recruitment"],
+  description: "List the company's vacancies (title, department, employment type, requirements) so you can draft interview questions for one. Returns the vacancy only: never any candidate or applicant.",
+  schema: z.object({ query: z.string().trim().max(60).optional() }).strict(),
+  async execute(env, args) {
+    const raw = obj(await env.run("suite.list", { collection: "vacancies", status: ["draft", "pending-approval", "approved", "published"], q: args.query, limit: 15 }));
+    return {
+      vacancies: list(raw.rows).map(obj).map((row) => { const d = obj(row.data); return { vacancyId: str(row.id), reference: str(row.reference), title: cleanText(str(d.title), 100), department: d.department ? cleanText(str(d.department), 80) : null, employmentType: cleanText(str(d.employmentType), 30), description: cleanText(str(d.description), 600), requirements: cleanText(str(d.requirements), 600) }; }),
+    };
+  },
+});
+
+const proposeQuestions = tool({
+  name: "propose_interview_questions",
+  kind: "propose",
+  anyOf: ["recruitment"],
+  description: `Propose a draft set of 3 to 12 interview questions for one vacancy (use vacancyId from find_vacancy). Each question has a competency (one of: ${COMPETENCIES.join("; ")}), the question, and lookFor: what a good answer shows. Questions must be about the job only and be the same for every candidate: nothing about age, family, health, religion, ethnicity, nationality, disability, orientation or criminal record. This saves an AI-generated DRAFT only after the person approves the proposal, and the draft must still be reviewed and approved by a person before anyone uses it. You never score, rank or advise on candidates.`,
+  schema: z.object({ vacancyId: uuid, questions: z.array(z.object({ competency: z.string().max(60), question: z.string().max(400), lookFor: z.string().max(400) }).strict()).min(3).max(12) }).strict(),
+  async execute(env, args) {
+    const vacancy = obj(await env.run("suite.get", { id: args.vacancyId }));
+    if (vacancy.collection !== "vacancies") return { error: "That is not a vacancy." };
+    const checked = validateQuestions(args.questions);
+    if (!checked.ok) return { error: "Not proposed: the draft questions were not acceptable. Fix these and try again.", problems: checked.problems.map((item) => cleanText(item, 200)) };
+    const title = cleanText(str(obj(vacancy.data).title) || str(vacancy.reference), 100);
+    const proposal = await env.propose({
+      tool: "propose_interview_questions", args: { vacancyId: args.vacancyId, questions: checked.questions },
+      summary: `Save ${checked.questions.length} AI-drafted interview questions for "${title}" as a draft plan for review`,
+      preview: { vacancy: title, label: "AI-generated draft. A person must read, edit and approve every question before it is used.", questions: checked.questions.map((q) => ({ competency: q.competency, question: q.question, lookFor: q.lookFor })) },
+    });
+    return { status: "awaiting_approval", proposalId: proposal.id, note: "This has NOT been saved. The person must approve it on the card shown to them, and the saved plan is still only a draft until a person approves it for use." };
+  },
+});
+
+export const toolSpecs: readonly Spec<z.ZodType>[] = [getRoster, findCover, findEmployee, labourCosts, leaveBalance, proposeAssignment, proposePublish, findVacancy, proposeQuestions];
 export const toolByName = (name: string) => toolSpecs.find((spec) => spec.name === name);
 export const hasAny = (capabilities: readonly string[], anyOf: readonly string[]) => anyOf.some((cap) => capabilities.includes(cap));
 /** The tools this person may use at all. The model is only told about these. */
@@ -190,6 +226,10 @@ export async function executeApproved(run: Runner, tool: string, args: Record<st
   if (tool === "propose_publish_roster") {
     const parsed = z.object({ from: date, to: date, siteId: uuid.optional() }).strict().parse(args);
     return run("workforce.publish", parsed);
+  }
+  if (tool === "propose_interview_questions") {
+    const parsed = z.object({ vacancyId: uuid, questions: z.array(z.unknown()).min(3).max(12) }).strict().parse(args);
+    return run("recruitment.saveInterviewDraft", parsed);
   }
   throw new Error("Unknown action.");
 }
