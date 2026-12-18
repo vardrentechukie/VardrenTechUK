@@ -49,3 +49,8 @@ next-env.d.ts
 .claude/
 AGENTS.md
 emails-preview/
+
+# Playwright output
+test-results/
+playwright-report/
+.storybook/storybook.lock

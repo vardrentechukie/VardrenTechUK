@@ -2,7 +2,8 @@
  * Vardren design tokens
  * ---------------------------------------------------------------
  * Layer 1: primitives (raw palette from the Vardren brand spec).
- * Layer 2: semantic tokens (what components use), light only (there is no dark mode).
+ * Layer 2: semantic tokens (what components use). Three appearances: light (default), dark, and control (the always-dark control-room theme).
+ * Layer 3: scale tokens (control heights, density, elevation, z-index, motion) shared by every appearance.
  * Components must only reference semantic tokens.
  */
 
@@ -77,9 +78,38 @@
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Brand gradient: the three stops sampled from the approved application icon (violet to blue). Use sparingly: logo moments, one accent line. ---- */
+  --vardren-gradient-violet: #6b3cd9;
+  --vardren-gradient-indigo: #3e30ee;
+  --vardren-gradient-blue: #0f5ad6;
+  --brand-gradient: linear-gradient(135deg, var(--vardren-gradient-violet) 0%, var(--vardren-gradient-indigo) 52%, var(--vardren-gradient-blue) 100%);
+
+  /* ---- Scale tokens (appearance independent) ---- */
+  --control-h-xs: 1.5rem;     /* 24 compact chips, table inline controls */
+  --control-h-sm: 2rem;       /* 32 dense desktop controls */
+  --control-h-md: 2.25rem;    /* 36 default desktop control */
+  --control-h-lg: 2.75rem;    /* 44 touch minimum */
+  --control-h-xl: 3rem;       /* 48 primary mobile actions */
+  --row-h-compact: 2rem;      /* table row: dense desktop and control room */
+  --row-h-default: 2.5rem;    /* table row: default */
+  --row-h-comfortable: 3rem;  /* table row: touch and tablet */
+  --header-h: 3rem;           /* global application header */
+  --rail-w: 3.5rem;           /* collapsed application rail */
+  --sidebar-w: 14rem;         /* contextual module sidebar */
+  --detail-panel-w: 24rem;    /* contextual detail panel */
+  --bottom-nav-h: 3.75rem;    /* officer bottom navigation, before safe-area inset */
+  --z-sticky: 10;
+  --z-nav: 20;
+  --z-dropdown: 40;
+  --z-drawer: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-critical: 90;           /* persistent critical alerts sit above everything except the lock screen */
+  --duration-slow: 280ms;
 }
 
-/* ===== Semantic tokens: LIGHT (the only theme; matches the marketing site) ===== */
+/* ===== Semantic tokens: LIGHT (default; matches the marketing site) ===== */
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -156,4 +186,130 @@
   --chart-3: #9ba3ec;
   --chart-4: #6b6f76;
   --chart-5: #b45309;
+}
+
+
+/*
+ * ===== Semantic tokens: DARK =====
+ * Designed, not inverted: surfaces step up in lightness with elevation, accents move to the lighter brand lavender
+ * (the signal violet fails contrast on near-black), status colours use lighter text tints on deep tinted fills,
+ * and filled critical buttons keep a darker red so white text stays at AA.
+ * tests/design-tokens.test.mjs checks the contrast of the key pairs in every appearance.
+ */
+[data-theme="dark"],
+[data-theme="control"] {
+  color-scheme: dark;
+
+  --background: #0f0f12;
+  --surface: #16161b;
+  --surface-sunken: #0b0b0e;
+  --surface-raised: #1d1d23;
+  --surface-hover: #25252d;
+  --overlay: rgb(0 0 0 / 0.62);
+
+  --text-primary: #f2f2f6;
+  --text-secondary: #cfcfd9;
+  --text-muted: #a2a2b0;
+  --text-disabled: #6e6e7c;
+  --text-inverse: #19191d;
+  --text-link: #a5a0f0;
+
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.2);
+  --border-focus: #a5a0f0;
+
+  --brand: #f2f2f6;
+  --brand-accent: #8b84ee;
+
+  --primary: #f2f2f6;
+  --primary-hover: #ffffff;
+  --primary-foreground: #19191d;
+  --primary-subtle: #26234f;
+  --primary-subtle-foreground: #cfcbf9;
+
+  --info: #7cc4f0;
+  --info-subtle: #10263a;
+
+  --neutral-subtle: #25252d;
+  --neutral-subtle-foreground: #cfcfd9;
+
+  --success: #22a55a;
+  --success-text: #4ade80;
+  --success-subtle: #0f2a1b;
+  --success-subtle-foreground: #86efac;
+
+  --warning: #d97706;
+  --warning-text: #fbbf24;
+  --warning-subtle: #2c2410;
+  --warning-subtle-foreground: #fcd34d;
+
+  --critical: #dc2626;
+  --critical-hover: #ef4444;
+  --critical-text: #fca5a5;
+  --critical-subtle: #2f1414;
+  --critical-subtle-foreground: #fecaca;
+
+  --nav: #121216;
+  --nav-foreground: #f2f2f6;
+  --nav-muted: #a2a2b0;
+  --nav-hover: #1e1e25;
+  --nav-active: #c9c5f8;
+  --nav-border: rgb(255 255 255 / 0.08);
+
+  --shadow-xs: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 44px -28px rgb(0 0 0 / 0.85);
+  --shadow-overlay: 0 40px 90px -40px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.1);
+  --glow: radial-gradient(60% 50% at 50% 0%, rgb(99 91 223 / 0.22), transparent 70%);
+  --panel-border: rgb(255 255 255 / 0.07);
+  --wash-1: #1b1936;
+  --wash-2: #261a1f;
+  --wash-3: #11231f;
+  --wash-4: #12202e;
+
+  --chart-1: #a5a0f0;
+  --chart-2: #f2f2f6;
+  --chart-3: #7f78e8;
+  --chart-4: #a2a2b0;
+  --chart-5: #fbbf24;
+}
+
+/*
+ * ===== CONTROL: the control-room appearance (always dark) =====
+ * Deeper background to cut glare in a dim room, brighter and more saturated status colours that stay legible at distance,
+ * stronger borders. Used for /command only; it is not a user preference.
+ */
+[data-theme="control"] {
+  --background: #08080a;
+  --surface: #101014;
+  --surface-sunken: #050507;
+  --surface-raised: #17171c;
+  --surface-hover: #202027;
+
+  --text-primary: #ffffff;
+  --text-secondary: #dcdce6;
+  --text-muted: #b4b4c2;
+
+  --border: rgb(255 255 255 / 0.14);
+  --border-strong: rgb(255 255 255 / 0.3);
+
+  --success: #1f9d55;
+  --success-text: #4ee08f;
+  --success-subtle: #0c2a19;
+  --success-subtle-foreground: #9cf0bf;
+
+  --warning-text: #ffc233;
+  --warning-subtle: #33260a;
+  --warning-subtle-foreground: #ffd966;
+
+  --critical: #e11d0e;
+  --critical-hover: #f43a2c;
+  --critical-text: #ff8a80;
+  --critical-subtle: #3a1411;
+  --critical-subtle-foreground: #ffc4be;
+
+  --nav: #0b0b0e;
+  --nav-hover: #17171c;
+  --wash-1: #0e0d20;
+  --wash-2: #170d10;
+  --wash-3: #0a1612;
+  --wash-4: #0b141d;
 }
