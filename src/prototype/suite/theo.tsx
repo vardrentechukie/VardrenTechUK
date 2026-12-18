@@ -2,12 +2,12 @@
 import * as React from "react";
 import { ArrowUp, Check, Lock, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TheoAvatar } from "@/components/brand/theo-avatar";
 import { suite } from "./client";
 import { theoChat, theoRpc, type TheoAction, type TheoMessage } from "./theo-client";
 
 type Status = { enabled: true; maxInputChars: number } | { enabled: false; reason: string };
 type Turn = TheoMessage & { pending?: boolean };
-const orb = "bg-[radial-gradient(circle_at_30%_25%,#ffffff_0,#e7e4fb_28%,#a5a0f0_66%,#635BDF_100%)]";
 const stateLabel: Record<TheoAction["status"], string> = { pending: "Waiting for your approval", executing: "Being made…", executed: "Done", rejected: "Declined", expired: "Expired", failed: "Not done" };
 
 /**
@@ -101,7 +101,7 @@ export function TheoBubble({ context }: { context: string }) {
       {open && (
         <section id="theo-panel" role="dialog" aria-label="Theo" className="fixed bottom-40 right-4 z-40 flex h-[min(34rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-overlay md:bottom-24">
           <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-            <span aria-hidden className={cn("size-7 shrink-0 rounded-full", orb)} />
+            <TheoAvatar size={32} alt="" />
             <div className="min-w-0 flex-1"><div className="text-sm font-semibold leading-tight">Theo</div><div className="text-xs text-fg-muted">Uses your own permissions</div></div>
             {enabled && <button type="button" onClick={restart} aria-label="New conversation" title="New conversation" className="grid size-8 place-items-center rounded-lg text-fg-muted hover:bg-surface-hover hover:text-fg"><Plus className="size-4" /></button>}
             <button ref={close} type="button" onClick={() => { setOpen(false); fab.current?.focus(); }} aria-label="Close Theo" className="grid size-8 place-items-center rounded-lg text-fg-muted hover:bg-surface-hover hover:text-fg"><X className="size-4" /></button>
@@ -117,12 +117,15 @@ export function TheoBubble({ context }: { context: string }) {
             ) : enabled ? (
               <div className="grid gap-3">
                 {!turns.length && <p className="text-fg-secondary">Ask about the roster, open shifts, cover, labour cost estimates or leave balances. Theo shows where its answers came from and asks you to approve any change before it is made.</p>}
-                {turns.map((turn) => (
-                  <div key={turn.id} className={cn("max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2", turn.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-surface-sunken text-fg")}>
-                    {turn.content || (turn.pending ? <span className="text-fg-muted">Thinking…</span> : "")}
-                    {turn.role === "assistant" && turn.sources.length > 0 && <div className="mt-1.5 text-xs text-fg-muted">From: {turn.sources.join(", ")}</div>}
-                  </div>
-                ))}
+                {turns.map((turn) => {
+                  const bubble = (
+                    <div className={cn("max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2", turn.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-surface-sunken text-fg")}>
+                      {turn.content || (turn.pending ? <span className="text-fg-muted">Thinking…</span> : "")}
+                      {turn.role === "assistant" && turn.sources.length > 0 && <div className="mt-1.5 text-xs text-fg-muted">From: {turn.sources.join(", ")}</div>}
+                    </div>
+                  );
+                  return turn.role === "assistant" ? <div key={turn.id} className="flex items-end gap-2"><TheoAvatar size={24} alt="Theo" className="mb-1" />{bubble}</div> : <React.Fragment key={turn.id}>{bubble}</React.Fragment>;
+                })}
                 {busy && tools.length > 0 && <p className="text-xs text-fg-muted">Looked at: {tools.join(", ")}</p>}
                 {actions.map((action) => (
                   <div key={action.id} className="grid gap-2 rounded-xl border border-border bg-surface p-3">
@@ -151,8 +154,8 @@ export function TheoBubble({ context }: { context: string }) {
         </section>
       )}
       <button ref={fab} type="button" onClick={() => toggle()} aria-label={open ? "Close Theo" : "Open Theo"} aria-expanded={open} aria-controls={open ? "theo-panel" : undefined} title="Theo (Ctrl or Cmd + J)"
-        className={cn("fixed bottom-24 right-4 z-40 grid size-14 place-items-center rounded-full shadow-[0_12px_28px_-8px_rgba(99,91,223,0.7)] ring-1 ring-white/60 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:bottom-6", orb)}>
-        <span aria-hidden className="text-lg font-bold text-[#2b2570]">T</span>
+        className={cn("fixed bottom-24 right-4 z-40 grid size-14 place-items-center overflow-hidden rounded-full shadow-[0_12px_28px_-8px_rgba(99,91,223,0.7)] ring-1 ring-white/60 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:bottom-6")}>
+        <TheoAvatar size={56} alt="" className="ring-0" />
       </button>
     </>
   );

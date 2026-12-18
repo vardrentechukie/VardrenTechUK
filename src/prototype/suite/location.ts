@@ -31,4 +31,4 @@ export function placeAddress(base: string, app: string | null, nav = ""): string
 }
 
 /** Pages that show the workspace without a company address; once signed in they move to /company so every page can be linked to. */
-export const workspaceEntryPaths = ["/login", "/prototype", "/app"];
+

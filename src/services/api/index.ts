@@ -24,6 +24,14 @@ async function sendFile(url: string, file: File, metadata: Record<string, unknow
 }
 
 const selectionKey = "vardren.selected-organization";
+/** The browser keeps the active organisation in step with a cookie, so server-rendered pages open the same company. The server checks membership. */
+async function rememberOrganisation(organizationId: string | null) {
+  try {
+    await fetch("/api/session/organisation", organizationId
+      ? { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId }) }
+      : { method: "DELETE", credentials: "same-origin" });
+  } catch { /* offline: the next sign-in or organisation change sets it again */ }
+}
 const selectedOrganization = () => typeof window === "undefined" ? undefined : sessionStorage.getItem(selectionKey) ?? undefined;
 
 async function rpc<T>(action: string, input: unknown = null, scope?:string, retried = false): Promise<T> {
@@ -67,13 +75,14 @@ async function finishSignIn(email: string, organizationId?: string): Promise<Wor
     if (setup.email === email.trim().toLowerCase()) {
       chosen = await rpc<string>("session.createOrganization", { name: setup.name, slug: setup.slug });
       sessionStorage.setItem(selectionKey, chosen);
+      await rememberOrganisation(chosen);
       await rpc("session.createSite", { name: setup.siteName, code: setup.siteCode });
       localStorage.removeItem("vardren.pending-organization-setup");
     }
   }
   if (!chosen && organizations.length > 1) throw new OrganizationSelectionRequired(organizations);
-  if (chosen) sessionStorage.setItem(selectionKey, chosen);
-  else sessionStorage.removeItem(selectionKey);
+  if (chosen) { sessionStorage.setItem(selectionKey, chosen); await rememberOrganisation(chosen); }
+  else { sessionStorage.removeItem(selectionKey); await rememberOrganisation(null); }
   return rpc<WorkspaceSession>("session.bootstrap");
 }
 
@@ -120,6 +129,7 @@ export const apiServices: VardrenServices = {
       const { error } = await authClient.signOut();
       if (error) throw new Error(error.message ?? "Sign-out failed.");
       sessionStorage.removeItem(selectionKey);
+      await rememberOrganisation(null);
       try { clearPlainLocalData(); } catch { /* storage unavailable */ }
     },
     async resetPassword(email, recovery) {

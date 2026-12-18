@@ -32,7 +32,8 @@ import { AdminApp } from "./admin";
 import { CodesApp } from "./codes";
 import { InsightsApp } from "./insights";
 import { RegistersApp, requestRegisterTab } from "../registers/registers-app";
-import { SuiteWorkspace } from "../suite/workspace";
+import { locate, placeAddress } from "../suite/location";
+import { safeCompanyNext } from "@/domain/safe-next";
 import type { Incident, Intel } from "@/services/mock/data/ops";
 
 export function PortalApp() {
@@ -52,13 +53,27 @@ export function PortalApp() {
   React.useEffect(()=>{if(!visible.includes(s.portalSection))s.setPortalSection("Overview");},[navKey,s.portalSection,s.setPortalSection]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex h-full flex-col">
-      <SuiteWorkspace chrome={{ siteSlot: D.sites.length > 1 ? <select aria-label="Site" value={s.siteId} onChange={(event) => s.setSiteId(event.target.value)} className="hidden h-8 max-w-48 rounded-md border border-border bg-surface px-2 text-xs md:block">{D.sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select> : null, unread: s.notifications.filter((item)=>!item.read).length, onNotifications: ()=>{s.setSurface("mobile");s.nav.reset("activity");}, onProfile: ()=>{s.setSurface("mobile");s.nav.reset("profile");}, onSignOut: async()=>{try{await s.flushWrites();await services.session.signOut();window.location.reload();}catch(error){toast({tone:"critical",title:"Sign-out failed",description:error instanceof Error?error.message:"Retry sync first."});}} }} openMobile={(screen) => { s.setSurface("mobile"); s.nav.reset(screen as never); }} renderLegacy={(section, tab) => <LegacySection section={section as PortalSection} tab={tab} />} />
+      <EnterCompanyWorkspace />
     </div>
   );
 }
 
+/**
+ * The signed-in workspace now lives at /company, with real routes. People who sign in here (or arrive on an old /app or /<company> address) are sent there,
+ * to the page they asked for when it is a company address or a safe ?next= path.
+ */
+function EnterCompanyWorkspace() {
+  React.useEffect(() => {
+    const safe = safeCompanyNext(new URLSearchParams(window.location.search).get("next"));
+    const { base, place } = locate(window.location.pathname, window.location.search);
+    const target = safe ?? (base ? placeAddress("/company", place.app, place.nav) : "/company");
+    window.location.replace(target);
+  }, []);
+  return <div className="grid h-full place-items-center text-sm text-fg-muted">Opening your workspace…</div>;
+}
+
 /** An existing module shown inside one of the suite applications. */
-function LegacySection({ section, tab }: { section: PortalSection; tab?: string }) {
+export function LegacySection({ section, tab }: { section: PortalSection; tab?: string }) {
   const s = useVardren();
   const setSection = s.setPortalSection;
   React.useEffect(() => { if (tab && (section === "Control" || section === "Records")) requestRegisterTab(tab); setSection(section); }, [section, tab, setSection]);
