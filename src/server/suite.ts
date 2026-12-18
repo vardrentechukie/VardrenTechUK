@@ -18,6 +18,7 @@ import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./e
 import type { Json } from "@/lib/supabase/database.types";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { rejectionBlockers, scorecardBlockers, offerSendBlockers, hireDetails } from "@/domain/recruitment";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
 
@@ -330,6 +331,8 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
     if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
   }
+  const recruitmentMissing = col.id === "applicants" && to === "rejected" ? rejectionBlockers(row.data) : col.id === "interviews" && to === "held" ? scorecardBlockers(row.data) : col.id === "offers" && to === "sent" ? offerSendBlockers(row.data) : [];
+  if (recruitmentMissing.length) throw new HttpError(409, `Before this can move on, record: ${recruitmentMissing.join("; ")}.`, { blockers: recruitmentMissing });
   if (col.id === "shifts" && to === "confirmed" && row.employee_id) await assertShiftAssignable(ctx, row.employee_id, row.data, row.id);
   if (col.id === "applicants" && to === "hired") throw new HttpError(409, "Use Hire from the applicant record so the employee record is created.");
 }
@@ -641,7 +644,14 @@ async function hire(ctx: Context, raw: unknown) {
   const d = row.data as { firstName?: string; lastName?: string; email?: string; phone?: string };
   const { data: dup } = await dbOf(ctx).from("employees").select("id").eq("organization_id", ctx.organization.id).eq("email", d.email ?? "").limit(1);
   if (dup?.length) throw new HttpError(409, "An employee with that email already exists.");
-  const employee = await employeeCreate(ctx, { firstName: d.firstName, lastName: d.lastName, email: d.email, phone: d.phone, employmentType: "permanent", siteIds: [] });
+  const db = dbOf(ctx);
+  const vacancyRef = String((row.data as Record<string, unknown>).vacancy ?? "").trim();
+  const [{ data: offers }, { data: vacancies }] = await Promise.all([
+    db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "offers").eq("status", "accepted").eq("data->>applicant", row.reference).order("created_at", { ascending: false }).limit(1),
+    vacancyRef ? db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "vacancies").eq("reference", vacancyRef).limit(1) : Promise.resolve({ data: [] }),
+  ]);
+  const carried = hireDetails(((offers ?? []) as { data: Record<string, unknown> }[])[0]?.data ?? null, ((vacancies ?? []) as { data: Record<string, unknown> }[])[0]?.data ?? null);
+  const employee = await employeeCreate(ctx, { firstName: d.firstName, lastName: d.lastName, email: d.email, phone: d.phone, ...carried, siteIds: [] });
   const { error } = await dbOf(ctx).from("suite_records").update({ status: "hired", employee_id: employee.id, version: row.version + 1, updated_at: new Date().toISOString() }).eq("organization_id", ctx.organization.id).eq("id", id);
   fail(error);
   await snapshot(ctx, { ...row, status: "hired", version: row.version + 1 }, "Hired: employee record created");
