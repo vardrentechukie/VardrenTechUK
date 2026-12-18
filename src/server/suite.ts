@@ -22,6 +22,8 @@ import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/pro
 import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { offboardingBlockers } from "@/domain/offboarding";
+import { revokeLeaverAccess } from "./offboarding";
 import { reviewBlockers, isOpen, isReleased, byDepartment, distribution } from "@/domain/performance";
 import { toCsv } from "@/lib/csv";
 import { AmountError, formatHours, formatPence, toMinutes, toPence } from "@/domain/payroll-math";
@@ -342,6 +344,12 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "absences" && (to === "certified" || to === "closed")) {
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
     if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
+  }
+  if (col.id === "offboarding" && to === "completed") {
+    const missing = offboardingBlockers(row.data, today());
+    if (missing.length) throw new HttpError(409, `Before this leaver can be completed, record: ${missing.join("; ")}.`, { blockers: missing });
+    // Access is removed first. If anything after this fails, the person is locked out rather than left with access.
+    if (row.employee_id) await revokeLeaverAccess(ctx, row.employee_id);
   }
   if (col.id === "performance-reviews" && (to === "completed" || to === "signed-off")) {
     const missing = reviewBlockers(String(row.data.reviewType ?? ""), row.data, to);

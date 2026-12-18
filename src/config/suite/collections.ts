@@ -106,8 +106,8 @@ export const collections: Collection[] = [
     statuses: st([["notified", "Leaver notified", "warning"], ["in-progress", "Leaving tasks open", "info"], ["completed", "Left", "success"]]), initial: "notified",
     transitions: [tr("notified", "in-progress", "Begin leaving tasks", manageHr), tr(["notified", "in-progress"], "completed", "Complete and deactivate", manageHr, true)],
     title: ["reason"], columns: ["reason", "lastDay", "noticeGiven"],
-    note: "Completing a leaver deactivates the employee. Their operational records are kept.",
-    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
+    note: "Completing a leaver on or after their last working day deactivates the employee and removes their access to this company. Equipment, holiday settlement and final pay instructions must be recorded first. Their operational records are kept.",
+    fields: [pick("reason", "Reason for leaving", ["Resignation", "Dismissal", "Redundancy", "Retirement", "End of contract", "Other"], true), date("noticeGiven", "Notice given"), date("lastDay", "Last working day", true), yes("exitInterview", "Exit interview held"), yes("holidayPaid", "Outstanding holiday settled"), yes("equipmentReturned", "Equipment returned"), yes("accessRevoked", "Access revoked (done for you on completion)"), long("finalPay", "Final payroll instructions"), long("notes", "Notes")] },
 
   // ---------------------------------------------------------------- WORKFORCE
   { id: "shifts", app: "workforce", label: "Shift", plural: "Shifts", prefix: "SHF", sensitivity: "standard", read: ["workforce.read"], write: manageWork, self: true, employee: "optional", site: "required",
