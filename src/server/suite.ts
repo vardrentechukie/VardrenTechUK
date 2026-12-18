@@ -16,6 +16,7 @@ import type { TemplateData, TemplateId } from "./email-templates";
 import { fieldAction } from "./field-ops";
 import { accountStatus, createEmployeeAccount, resetEmployeePassword } from "./employee-accounts";
 import type { Json } from "@/lib/supabase/database.types";
+import { policyCoverage, acknowledges } from "@/domain/policy-ack";
 import { onboardingPlan } from "@/domain/onboarding-plan";
 import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/probation";
 import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
@@ -1058,6 +1059,59 @@ async function probation(ctx: Context) {
   return { rows, dueSoonDays: DUE_SOON_DAYS };
 }
 
+type PolicyRow = { id: string; reference: string; version: number; data: Record<string, unknown> };
+async function publishedPolicies(ctx: Context): Promise<PolicyRow[]> {
+  const { data, error } = await dbOf(ctx).from("suite_records").select("id, reference, version, data").eq("organization_id", ctx.organization.id).eq("collection", "policies").eq("status", "published").limit(500);
+  if (error) throw new HttpError(500, "Policies could not be loaded.");
+  return ((data ?? []) as PolicyRow[]).filter((row) => row.data.acknowledge === true);
+}
+const policyLite = (row: PolicyRow) => ({ id: row.id, reference: row.reference, title: String(row.data.title ?? ""), version: String(row.data.version ?? "") });
+
+/** The policies that need the signed-in employee's acknowledgement, and whether each current version has been acknowledged. */
+async function myPolicies(ctx: Context) {
+  const me = await myEmployee(ctx);
+  if (!me) throw new HttpError(404, "No employee record is linked to your account.");
+  const [policies, { data: acks }] = await Promise.all([publishedPolicies(ctx), dbOf(ctx).from("suite_records").select("data, created_at").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").eq("employee_id", me.id).limit(1000)]);
+  const mine = ((acks ?? []) as { data: Record<string, unknown>; created_at: string }[]).map((row) => ({ employeeId: me.id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? ""), at: String(row.data.acknowledgedAt ?? row.created_at) }));
+  return policies.map((row) => { const lite = policyLite(row); const ack = mine.find((a) => acknowledges(a, lite)); return { ...lite, body: String(row.data.body ?? ""), acknowledged: !!ack, acknowledgedAt: ack?.at ?? null }; }).sort((a, b) => Number(a.acknowledged) - Number(b.acknowledged) || a.title.localeCompare(b.title, "en-GB"));
+}
+
+/** Records that the signed-in employee has read the current version of a published policy. Repeating it changes nothing. */
+async function acknowledgePolicy(ctx: Context, raw: unknown) {
+  const { policyId } = z.object({ policyId: uuid }).parse(raw);
+  const me = await myEmployee(ctx);
+  if (!me || me.status === "leaver") throw new HttpError(403, "Only an employee with a linked record can acknowledge a policy.");
+  const policy = (await publishedPolicies(ctx)).find((row) => row.id === policyId);
+  if (!policy) throw new HttpError(404, "That policy is not published or does not need acknowledgement.");
+  const lite = policyLite(policy);
+  const db = dbOf(ctx);
+  const { data: existing } = await db.from("suite_records").select("data").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").eq("employee_id", me.id).eq("data->>version", lite.version).limit(200);
+  if (((existing ?? []) as { data: Record<string, unknown> }[]).some((row) => acknowledges({ employeeId: me.id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? "") }, lite))) return { acknowledged: true, already: true };
+  const col = collectionById("policy-acknowledgements")!;
+  const { data: reference, error: referenceError } = await db.rpc("suite_next_reference", { p_organization_id: ctx.organization.id, p_collection: col.id, p_prefix: col.prefix });
+  fail(referenceError);
+  const { data: row, error } = await db.from("suite_records").insert({ organization_id: ctx.organization.id, collection: col.id, reference, status: "acknowledged", sensitivity: col.sensitivity, employee_id: me.id, owner_id: ctx.user.id, created_by: ctx.user.id, data: { policy: lite.title, policyReference: lite.reference, version: lite.version, acknowledgedAt: new Date().toISOString() } }).select("*").single();
+  fail(error);
+  await snapshot(ctx, row as RecordRow, "Acknowledged");
+  await audit(ctx, "Policy acknowledged", `suite:${col.id}`, String(reference));
+  return { acknowledged: true, already: false };
+}
+
+/** For HR: how many current employees have acknowledged each published policy, and who has not. */
+async function policyStatus(ctx: Context) {
+  if (!can(ctx, "hr.manage")) throw new HttpError(403, "Your account does not have permission to view policy acknowledgements.");
+  const db = dbOf(ctx);
+  const [policies, { data: people }, { data: acks }] = await Promise.all([
+    publishedPolicies(ctx),
+    db.from("employees").select("id, first_name, last_name, employee_number").eq("organization_id", ctx.organization.id).eq("status", "active").order("last_name").limit(5000),
+    db.from("suite_records").select("employee_id, data").eq("organization_id", ctx.organization.id).eq("collection", "policy-acknowledgements").not("employee_id", "is", null).limit(20000),
+  ]);
+  const staff = ((people ?? []) as { id: string; first_name: string; last_name: string; employee_number: string }[]).map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, number: p.employee_number }));
+  const list = ((acks ?? []) as { employee_id: string; data: Record<string, unknown> }[]).map((row) => ({ employeeId: row.employee_id, policyReference: row.data.policyReference ? String(row.data.policyReference) : null, policy: String(row.data.policy ?? ""), version: String(row.data.version ?? "") }));
+  await audit(ctx, "Policy acknowledgements viewed", "suite:policies", today());
+  return { policies: policies.map((row) => policyCoverage(policyLite(row), staff, list)).sort((a, b) => b.outstandingTotal - a.outstandingTotal || a.title.localeCompare(b.title, "en-GB")) };
+}
+
 /** Absence indicators for one employee, for HR and workforce managers. Computed on the server; nothing is stored. */
 async function absenceIndicatorsFor(ctx: Context, raw: unknown) {
   const { employeeId } = z.object({ employeeId: uuid }).parse(raw);
@@ -1447,6 +1501,9 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "hr.selfAssessment": return submitSelfAssessment(ctx, input);
     case "hr.acknowledgeReview": return acknowledgeReview(ctx, input);
     case "hr.calibration": return calibration(ctx, input);
+    case "hr.myPolicies": return myPolicies(ctx);
+    case "hr.acknowledgePolicy": return acknowledgePolicy(ctx, input);
+    case "hr.policyStatus": return policyStatus(ctx);
     case "hr.probation": return probation(ctx);
     case "hr.absenceIndicators": return absenceIndicatorsFor(ctx, input);
     case "hr.peopleReport": return peopleReport(ctx, input);
