@@ -2,7 +2,8 @@
 @import "../styles/tokens.css";
 @import "../styles/brand-surfaces.css";
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* "dark" applies to both the dark and the control-room appearances. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="control"], [data-theme="control"] *));
 
 /* Map semantic tokens into Tailwind utilities (bg-surface, text-primary, etc.) */
 @theme inline {
@@ -65,6 +66,8 @@
   --color-navy: var(--vardren-midnight-navy);
   --color-deep-navy: #19191d;
   --color-glow: var(--glow);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -79,6 +82,10 @@
 
   --shadow-xs: var(--shadow-xs);
   --shadow-overlay: var(--shadow-overlay);
+
+  /* Wide screens: 1920px and 2560px control-room displays */
+  --breakpoint-3xl: 120rem;
+  --breakpoint-4xl: 160rem;
 
   --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-brand: "Geist Variable", "Geist", ui-sans-serif, sans-serif;

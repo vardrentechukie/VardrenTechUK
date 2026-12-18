@@ -50,5 +50,9 @@ next-env.d.ts
 AGENTS.md
 emails-preview/
 
+# Playwright output
+test-results/
+playwright-report/
+.storybook/storybook.lock
 # synthetic development accounts and screenshots
 .dev/

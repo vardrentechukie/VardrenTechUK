@@ -36,10 +36,12 @@ export const brand = {
     border: "#E2E8F0",
     white: "#FFFFFF",
     pastel: { lavender: "#E7E4FB", blush: "#F9E6E8", mint: "#DFF1EC", sky: "#E0EBF7", butter: "#F6EDC9", peach: "#F6E4D8" },
+    /** The three stops of the violet to blue gradient, sampled from the approved application icon. */
+    gradient: { violet: "#6B3CD9", indigo: "#3E30EE", blue: "#0F5AD6" },
     status: { success: "#16A34A", warning: "#D97706", critical: "#DC2626" },
   },
   /** Browser, installed-app and email chrome. */
-  chrome: { themeColour: "#F5F4F9", manifestThemeColour: "#080F1F", backgroundColour: "#E8EBF2" },
+  chrome: { themeColour: "#F5F4F9", themeColourDark: "#0F0F12", manifestThemeColour: "#080F1F", backgroundColour: "#E8EBF2" },
   pwa: { startUrl: "/officer/", scope: "/officer/", display: "standalone" },
 } as const;
 

@@ -4,6 +4,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { themeBootScript } from "@/lib/theme";
 import { Toaster } from "@/components/ui/toast";
 import { PwaProvider } from "@/components/providers/pwa";
 import { brand, brandTitle } from "@/config/brand";
@@ -20,19 +21,18 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: brand.chrome.themeColour,
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: brand.chrome.themeColour }, { media: "(prefers-color-scheme: dark)", color: brand.chrome.themeColourDark }],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-const themeScript = `try{localStorage.removeItem('vardren-theme');document.documentElement.dataset.theme='light'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-GB" data-theme="light" suppressHydrationWarning className="h-full">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="min-h-full">
         <ThemeProvider>
