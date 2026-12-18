@@ -45,7 +45,7 @@ test("someone who cannot open the redirect target keeps the original section", (
 
 test("old addresses resolve to the pages the audit named", () => {
   const all = apps;
-  const expect = { "command/handover": "operations/handover", "hr/reporting": "hr/overview", "hr/policies": "documents/policies", "workplace/policies": "documents/policies", "clients/risk": "documents/risk", "assets/overview": "assets/register", "analytics/hr": "hr/overview", "analytics/workforce": "workforce/overview", "analytics/compliance": "hr/overview", "compliance/overview": "hr/overview", "payroll/overtime": "workforce/overtime", "payroll/costs": "workforce/costs", "compliance/audit": "compliance/matrix", "operations/notebook": "operations/occurrence", "admin/applications": "admin/settings", "patrols/overview": "command/overview", "recruitment/overview": "hr/overview", "portal/overview": "clients/overview" };
+  const expect = { "command/handover": "operations/handover", "hr/policies": "documents/policies", "workplace/policies": "documents/policies", "clients/risk": "documents/risk", "assets/overview": "assets/register", "analytics/hr": "hr/overview", "analytics/workforce": "workforce/overview", "analytics/compliance": "hr/overview", "compliance/overview": "hr/overview", "payroll/overtime": "workforce/overtime", "payroll/costs": "workforce/costs", "compliance/audit": "compliance/matrix", "operations/notebook": "operations/occurrence", "admin/applications": "admin/settings", "patrols/overview": "command/overview", "recruitment/overview": "hr/overview", "portal/overview": "clients/overview" };
   for (const [from, to] of Object.entries(expect)) { const [a, n] = from.split("/"); assert.equal(Object.values(resolveNav(all, a, n)).join("/"), to, from); }
 });
 
@@ -90,4 +90,10 @@ test("a plan grants whole modules, and plans saved against single applications s
   assert.ok(!planIncludes(["hr"], "workforce"));
   assert.ok(planIncludes([], "workplace") && planIncludes([], "admin"), "My work and Settings come with every plan");
   assert.ok(!planIncludes(["hr"], "made-up"));
+});
+
+test("people reports are their own page in the HR rail and need HR management access", () => {
+  const entry = appOf("hr").nav.find((item) => item.id === "reporting");
+  assert.ok(entry && !entry.hidden && !entry.redirect);
+  assert.deepEqual(entry.needs, ["hr.manage"]);
 });
