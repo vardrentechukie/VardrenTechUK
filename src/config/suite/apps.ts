@@ -89,7 +89,7 @@ export const apps: App[] = [
     folded(c("policies", "Policies", "policies"), "documents", "policies"),
     c("requests", "HR requests", "hr-requests"),
     c("offboarding", "Offboarding", "offboarding"),
-    folded(v("reporting", "HR reporting", "reporting"), "hr", "overview"),
+    v("reporting", "People reports", "reporting", ["hr.manage"]),
   ] },
   { id: "workforce", name: "Workforce", group: "people", icon: "CalendarClock", description: "Rostering, open shifts, availability, time and attendance, timesheets and coverage.", needs: ["workforce.read"], nav: [
     v("today", "Today", "today"),
