@@ -1,4 +1,3 @@
-import { resolveTheoConfig, theoAvailability } from "@/domain/theo/config";
 import "server-only";
 import { z } from "zod";
 import { apps, appById, moduleOf, modules, planIncludes } from "@/config/suite/apps";
@@ -22,6 +21,8 @@ import { probationState, DUE_SOON_DAYS, type ProbationState } from "@/domain/pro
 import { leaveYear, monthNumber, hoursInYear, leaveBalance as leaveBalanceFor, type LeaveBalance } from "@/domain/leave";
 import { absenceBlockers, absenceIndicators, type AbsenceEpisode } from "@/domain/absence";
 import { buildPeopleReport, peopleReportRows, ABSENCE_WINDOW_DAYS, type ReportEmployee, type ReportAbsence } from "@/domain/people-report";
+import { validateQuestions, formatQuestions, planApprovalBlockers } from "@/domain/interview-plan";
+import { resolveTheoConfig, theoAvailability } from "@/domain/theo/config";
 import { rejectionBlockers, scorecardBlockers, offerSendBlockers, hireDetails } from "@/domain/recruitment";
 import { offboardingBlockers } from "@/domain/offboarding";
 import { revokeLeaverAccess } from "./offboarding";
@@ -345,6 +346,10 @@ async function transitionRules(ctx: Context, col: Collection, row: RecordRow, to
   if (col.id === "absences" && (to === "certified" || to === "closed")) {
     const missing = absenceBlockers(String(row.data.absenceType ?? ""), row.data, to, today());
     if (missing.length) throw new HttpError(409, `Before this absence can ${to === "closed" ? "be closed" : "be certified"}, record: ${missing.join("; ")}.`, { blockers: missing });
+  }
+  if (col.id === "interview-plans" && to === "approved") {
+    const missing = planApprovalBlockers(row.data);
+    if (missing.length) throw new HttpError(409, `Before this plan can be approved, record: ${missing.join("; ")}.`, { blockers: missing });
   }
   const recruitmentMissing = col.id === "applicants" && to === "rejected" ? rejectionBlockers(row.data) : col.id === "interviews" && to === "held" ? scorecardBlockers(row.data) : col.id === "offers" && to === "sent" ? offerSendBlockers(row.data) : [];
   if (recruitmentMissing.length) throw new HttpError(409, `Before this can move on, record: ${recruitmentMissing.join("; ")}.`, { blockers: recruitmentMissing });
@@ -1181,6 +1186,32 @@ async function peopleReport(ctx: Context, raw: unknown) {
   return { report };
 }
 
+/**
+ * Saves interview questions Theo drafted, as a draft plan for a person to review. Reached only from an approved Theo proposal. It needs Theo to be
+ * switched on for the company and the person to hold Theo access and recruitment permission, and the plan it makes can never be used until a person approves it.
+ */
+async function saveInterviewDraft(ctx: Context, raw: unknown) {
+  const input = z.object({ vacancyId: uuid, questions: z.array(z.unknown()).max(20) }).strict().parse(raw);
+  requireCapability(ctx, "ai.theo");
+  if (!can(ctx, "recruitment")) throw new HttpError(403, "Your account does not have permission to create interview plans.");
+  if (!theoAvailability(resolveTheoConfig(), ctx.organization.id).enabled) throw new HttpError(503, "Theo is switched off. Write the interview plan in Vardren directly.");
+  const entitled = await entitledApps(ctx);
+  const col = requireCollection("interview-plans", ctx, entitled);
+  const checked = validateQuestions(input.questions);
+  if (!checked.ok) throw new HttpError(400, `The drafted questions were not accepted: ${checked.problems.join(" ")}`);
+  const vacancy = await loadRow(ctx, input.vacancyId);
+  if (vacancy.collection !== "vacancies") throw new HttpError(404, "Not found.");
+  const db = dbOf(ctx);
+  const { data: reference, error: referenceError } = await db.rpc("suite_next_reference", { p_organization_id: ctx.organization.id, p_collection: col.id, p_prefix: col.prefix });
+  fail(referenceError);
+  const data = { title: `Interview plan: ${String(vacancy.data.title ?? vacancy.reference)}`, vacancy: vacancy.reference, source: "Drafted by Theo (AI)", questions: formatQuestions(checked.questions), reviewConfirmed: false, aiGenerated: true };
+  const { data: row, error } = await db.from("suite_records").insert({ organization_id: ctx.organization.id, collection: col.id, reference, status: "draft", sensitivity: col.sensitivity, owner_id: ctx.user.id, created_by: ctx.user.id, data }).select("*").single();
+  fail(error);
+  await snapshot(ctx, row as RecordRow, "Drafted by Theo (AI); awaiting review");
+  await audit(ctx, "Interview plan drafted by Theo", `suite:${col.id}`, String(reference));
+  return { reference: String(reference), status: "draft" };
+}
+
 type ReviewRow = { id: string; reference: string; status: string; version: number; employee_id: string | null; data: Record<string, unknown> };
 /** The signed-in employee's own reviews. Manager content is sent only once the review is completed. */
 async function myReviews(ctx: Context) {
@@ -1515,6 +1546,7 @@ export async function suiteAction(ctx: Context, action: string, input: unknown):
     case "workforce.respond": return respond(ctx, input);
     case "workforce.costs": return labourCosts(ctx, input);
     case "hr.leaveBalance": return leaveBalance(ctx, input);
+    case "recruitment.saveInterviewDraft": return saveInterviewDraft(ctx, input);
     case "hr.myReviews": return myReviews(ctx);
     case "hr.selfAssessment": return submitSelfAssessment(ctx, input);
     case "hr.acknowledgeReview": return acknowledgeReview(ctx, input);
