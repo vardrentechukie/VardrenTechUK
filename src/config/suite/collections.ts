@@ -90,11 +90,16 @@ export const collections: Collection[] = [
     statuses: st([["draft", "Draft"], ["published", "Published", "success"], ["retired", "Retired"]]), initial: "draft", locked: ["retired"],
     transitions: [tr("draft", "published", "Publish to all staff", ["hr.manage", "documents.manage"]), tr("published", "retired", "Retire", ["hr.manage", "documents.manage"], true)],
     title: ["title"], columns: ["title", "version", "owner", "reviewDate"],
-    fields: [text("title", "Policy", true), text("version", "Version", true), text("owner", "Owner"), date("reviewDate", "Review due"), yes("acknowledge", "Staff must acknowledge"), long("body", "Policy text", true)] },
+    fields: [text("title", "Policy", true), text("version", "Version", true), text("owner", "Owner"), date("reviewDate", "Review due"), yes("acknowledge", "Staff must acknowledge"), num("reminderFirstDays", "First reminder after (days, default 7)"), num("reminderEveryDays", "Then every (days, default 7)"), num("reminderMax", "Reminders before the line manager is told (default 3)"), long("body", "Policy text", true)] },
 
   { id: "policy-acknowledgements", app: "hr", label: "Acknowledgement", plural: "Acknowledgements", prefix: "ACK", sensitivity: "standard", read: ["hr.manage"], write: ["hr.manage"], self: true, selfCreate: true, employee: "required",
     statuses: st([["acknowledged", "Acknowledged", "success"]]), initial: "acknowledged", locked: ["acknowledged"], title: ["policy", "version"], columns: ["policy", "version", "acknowledgedAt"],
     fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), when("acknowledgedAt", "Acknowledged at")] },
+
+  { id: "policy-reminders", app: "hr", label: "Policy reminder", plural: "Policy reminders", prefix: "PRM", sensitivity: "standard", read: ["hr.manage"], write: [], employee: "required",
+    statuses: st([["reminding", "Reminding", "warning"], ["escalated", "Line manager told", "critical"]]), initial: "reminding", locked: ["reminding", "escalated"], title: ["policy", "version"], columns: ["policy", "version", "remindersSent", "lastReminderAt"],
+    note: "Written by the reminder job only. It records how many reminders each person has had for each policy version, so a restart never sends them twice.",
+    fields: [text("policy", "Policy", true), text("policyReference", "Policy reference"), text("version", "Version", true), num("remindersSent", "Reminders sent"), when("lastReminderAt", "Last reminder"), when("escalatedAt", "Line manager told")] },
 
   { id: "hr-requests", app: "hr", label: "HR request", plural: "HR requests", prefix: "HRQ", sensitivity: "hr", read: ["hr.manage"], write: manageHr, self: true, selfCreate: true, employee: "required",
     statuses: st([["open", "Open", "warning"], ["in-progress", "In progress", "info"], ["resolved", "Resolved", "success"]]), initial: "open",
