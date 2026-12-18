@@ -10,17 +10,17 @@ export function recordText(sections: { heading: string; rows: [string, unknown][
 }
 
 /**
- * Builds a branded PDF of a record in the browser and downloads it. The PDF carries the organisation's logo, a confidential
+ * Builds a branded PDF of a record in the browser and downloads it. The PDF carries the Vardren wordmark, the issuing organisation's name, a confidential
  * footer and page numbers, and states who exported it and when. Callers record the export in the audit trail.
  */
-export async function downloadRecordPdf(input: { title: string; reference: string; status: string; exportedBy: string; content: string; organizationName: string; logoUrl?: string; accent?: string }) {
+export async function downloadRecordPdf(input: { title: string; reference: string; status: string; exportedBy: string; content: string; organizationName: string }) {
   const [{ createDocumentPdf }, font] = await Promise.all([import("./pdf"), fetch("/fonts/vardren-poppins.woff")]);
   if (!font.ok) throw new Error("The document font could not be loaded.");
   const at = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   const bytes = await createDocumentPdf({
     title: input.title, reference: input.reference, status: input.status, updatedAt: at, updatedBy: input.exportedBy,
     content: `${input.content}\n\nExported ${at} by ${input.exportedBy}. This copy is controlled: do not alter or forward it without authority.`,
-    ...(await brandPdfOptions({ logoUrl: input.logoUrl || "/brand/vardren-wordmark.png", accent: input.accent, organizationName: input.organizationName })),
+    ...(await brandPdfOptions({ organizationName: input.organizationName })),
   }, new Uint8Array(await font.arrayBuffer()));
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
   const link = document.createElement("a");

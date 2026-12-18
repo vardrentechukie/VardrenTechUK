@@ -5,7 +5,6 @@ import { AuthShell, Back, CheckingSession, Head, Notice, PasswordInput, StepPane
 import { isOfficeRole } from "./office-role";
 import { emailProblem, firstInvalidStep, passwordChecks, signupStepLabels, signupSteps, slugify, suggestSiteCode, validateSignupStep, type SignupDraft, type SignupField, type SignupStep, type StepErrors } from "@/domain/auth-steps";
 import { cn } from "@/lib/utils";
-import { useBrand } from "@/lib/brand-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -22,7 +21,6 @@ import { loadLaunchChecklist } from "./onboarding/api";
 type Step = "org" | "email" | "password" | "mfa" | "device" | "site" | "recover" | "recover-sent" | "recover-update" | "signup" | "signup-sent" | "locked" | "change-password";
 
 export function AuthFlow() {
-  const loginBrand = useBrand();
   const s = useVardren();
   type LoginResult = WorkspaceSession;
   const [step, setStep] = React.useState<Step>(dataSource === "api" ? "email" : "org");
@@ -250,7 +248,7 @@ export function AuthFlow() {
 
   return (
     <div onClickCapture={()=>{authInteraction.current=true;}} onChangeCapture={()=>{authInteraction.current=true;}} className="h-full">
-      <AuthShell brand={loginBrand?.login} mode={checking ? undefined : mode} onMode={(next) => (next === "signup" ? openSignup() : openSignin())}>
+      <AuthShell mode={checking ? undefined : mode} onMode={(next) => (next === "signup" ? openSignup() : openSignin())}>
         {checking ? <CheckingSession /> : <>
           {progress >= 0 && <StepRail labels={loginLabels} current={progress} />}
           {step === "signup" && <StepRail labels={signupSteps.map((item) => signupStepLabels[item])} current={signupSteps.indexOf(signupStep)} />}
@@ -319,7 +317,7 @@ export function AuthFlow() {
               <Notice tone="info">After your account is created you will see recovery codes once. Save them: they are the only way back in if you forget your password.</Notice>
             </>}
             {signupStep === "organisation" && <>
-              <Head Icon={Building2} title="Your organisation" highlight="organisation" body="The company your team works for. Branding and settings can be changed later in Administration." />
+              <Head Icon={Building2} title="Your organisation" highlight="organisation" body="The company your team works for. Its settings can be changed later in Administration." />
               <Field label="Organisation name" htmlFor="signup-organizationName" required error={signupErrors.organizationName}><Input id="signup-organizationName" className={field} autoFocus value={organizationName} onChange={(e) => { setOrganizationName(e.target.value); clearSignupError("organizationName"); if (!codeEdited) { setOrganizationCode(slugify(e.target.value)); clearSignupError("organizationCode"); } }} autoComplete="organization" aria-invalid={!!signupErrors.organizationName} /></Field>
               <Field label="Organisation code" htmlFor="signup-organizationCode" required hint="Letters, numbers and hyphens. Used in your organisation's sign-in address." error={signupErrors.organizationCode}>
                 <div className="flex h-12 items-center overflow-hidden rounded-2xl border border-border-strong bg-surface focus-within:border-focus focus-within:ring-4 focus-within:ring-focus/20">

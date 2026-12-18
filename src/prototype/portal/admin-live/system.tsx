@@ -11,23 +11,6 @@ import { Card,useAdministration,useAdminResource,performAdmin } from "./provider
 import { toast } from "@/components/ui/toast";
 import { services } from "@/services";
 
-export function BrandingSettings(){
-  const {snapshot,update}=useAdministration(),branding=snapshot.settings.branding;
-  return <div className="grid gap-4 xl:grid-cols-2">
-    <Card title="Organisation branding">
-      <Field label="Organisation logo" hint="PNG, up to 250 KB"><Input type="file" accept="image/png" onChange={async(event)=>{
-        const file=event.target.files?.[0];if(!file)return;
-        if(file.type!=="image/png"||file.size>250*1024){toast({tone:"warning",title:"Choose a PNG smaller than 250 KB"});return;}
-        const reader=new FileReader();reader.onload=()=>update((value)=>({...value,branding:{...value.branding,logo:String(reader.result)}}));reader.readAsDataURL(file);
-      }}/></Field>
-      {branding.logo&&<Button size="sm" variant="secondary" onClick={()=>update((value)=>({...value,branding:{...value.branding,logo:""}}))}>Remove logo</Button>}
-      <Field label="Accent colour"><Input type="color" value={branding.accent} onChange={(event)=>update((value)=>({...value,branding:{...value.branding,accent:event.target.value}}))}/></Field>
-      <label className="flex items-center justify-between gap-3 text-sm">Show organisation name on mobile header<Switch checked={branding.showOrganizationName} onCheckedChange={(enabled)=>update((value)=>({...value,branding:{...value.branding,showOrganizationName:enabled}}))}/></label>
-    </Card>
-    <Card title="Preview"><div className="rounded-lg border border-border p-4"><div className="flex items-center gap-3 border-b pb-3" style={{borderColor:branding.accent}}>{branding.logo&&<img src={branding.logo} alt="Organisation logo" className="max-h-12 max-w-32 object-contain"/>}<span className="font-semibold">{snapshot.organization.name}</span></div><p className="mt-4 text-sm text-fg-secondary">Powered by Vardren</p><span className="mt-3 inline-block rounded-md px-3 py-2 text-sm text-white" style={{backgroundColor:branding.accent}}>Organisation accent</span></div></Card>
-  </div>;
-}
-
 const integrations=[["entra","Microsoft Entra ID"],["cctv","CCTV / VMS"],["bwv","Body-worn video docking"],["rostering","HR and rostering"],["police","Police disclosure"],["webhooks","Webhooks and API"]] as const;
 export function IntegrationsSettings(){
   const {snapshot,update}=useAdministration(),configured=useAdminResource<string>("admin.integrationSecrets");

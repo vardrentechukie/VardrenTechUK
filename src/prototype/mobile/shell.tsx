@@ -1,12 +1,11 @@
 "use client";
 import * as React from "react";
-import { NotebookPen, AlertTriangle, BookOpenText, Radar, MessagesSquare, Lock, Delete } from "lucide-react";
+import { NotebookPen, AlertTriangle, BookOpenText, Radar, MessagesSquare } from "lucide-react";
 import { MobileHeader } from "@/components/shell/mobile-header";
 import { BottomNav, type BottomTab } from "@/components/shell/bottom-nav";
 import { OfflineBanner } from "@/components/patterns/states";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Timestamp } from "@/components/ui/ref";
-import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
 import { useVardren, D } from "../store";
 import { screens } from "./screens";
@@ -37,7 +36,7 @@ export function MobileApp() {
 
   return (
     <div className="relative flex h-full flex-col bg-background">
-      <MobileHeader organizationName={s.preferences?.branding.showOrganizationName?D.ORG.name:undefined} logo={s.preferences?.branding.logo}
+      <MobileHeader organizationName={D.ORG.name}
         site={s.site.name} connectivity={s.online ? (s.sync.some((x) => x.state === "syncing") ? "syncing" : "online") : "offline"} unread={unread}
         officer={D.me.name} duty={s.duty} onNotifications={() => setNotifOpen(true)} onProfile={() => s.nav.reset("profile")} onSiteClick={() => s.nav.push("site-info")}
       />
@@ -76,35 +75,6 @@ export function MobileApp() {
         </DrawerContent>
       </Drawer>
 
-      {s.locked && <LockScreen />}
-    </div>
-  );
-}
-
-function LockScreen() {
-  const s = useVardren();
-  const [pin, setPin] = React.useState("");
-  const press = (d: string) => {
-    const p = (pin + d).slice(0, 4);
-    setPin(p);
-    if (p.length === 4) setTimeout(() => { s.setLocked(false); setPin(""); }, 250);
-  };
-  return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-nav p-6 text-nav-foreground" role="dialog" aria-label="Session locked">
-      <Wordmark tenant tone="reverse" height={28} />
-      <div className="grid justify-items-center gap-1 text-center">
-        <Lock className="size-6 text-nav-muted" />
-        <p className="text-lg font-semibold">Session locked</p>
-        <p className="text-sm text-nav-muted">{D.me.name} · {D.me.collar}. Enter your PIN to continue. Unsynced drafts remain on this device.</p>
-      </div>
-      <div className="flex gap-3" aria-label={`${pin.length} of 4 digits entered`}>{[0, 1, 2, 3].map((i) => <span key={i} className={cn("size-3.5 rounded-full border border-nav-muted", i < pin.length && "border-white bg-white")} />)}</div>
-      <div className="grid grid-cols-3 gap-3">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) => k === "" ? <span key="blank" /> : (
-          <button key={k} onClick={() => (k === "del" ? setPin(pin.slice(0, -1)) : press(k))} aria-label={k === "del" ? "Delete" : k}
-            className="grid size-16 place-items-center rounded-full bg-nav-hover text-xl font-medium hover:bg-navy-700">{k === "del" ? <Delete className="size-5" /> : k}</button>
-        ))}
-      </div>
-      <p className="text-xs text-nav-muted">Prototype: any four digits unlock.</p>
     </div>
   );
 }

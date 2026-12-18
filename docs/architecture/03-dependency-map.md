@@ -33,7 +33,7 @@ flowchart TD
 | --- | --- |
 | `domain` must not import `server`, `app` or UI | Holds. Two `domain` files import types from `services/mock/data` (`admin.ts`, `message-thread.ts`) |
 | `server` must not import UI | Holds |
-| UI must not import `server` at runtime | Holds. `prototype/store.tsx` and `lib/brand-store.ts` import the `PublicBrand` **type** from `server/brand-types.ts` |
+| UI must not import `server` at runtime | Holds. Brand identity comes from `config/brand.ts`, which both client and server import |
 | Feature UI folders should not import each other freely | **Does not hold.** `prototype/mobile` imports from 12 other feature folders; `prototype/portal` from 9. The UI is one tightly connected graph, which is why it should move as one app first and be split later |
 
 ## 3.2 Server modules and what they own
@@ -52,7 +52,6 @@ flowchart TD
 | `onboarding.ts`, `company-profile.ts` | `onboarding.*` | `organization_profiles` | — | `modules/admin` |
 | `employee-accounts.ts` | create account, reset, change temporary password | Better Auth `user`, `account`, `session`; `vardren_temp_passwords`; `employees`, `organization_members` | Resend | `@vardren/auth` (account lifecycle) + `modules/hr` (trigger) |
 | `platform.ts` | `/api/platform`, support codes | `organizations`, `tenant_entitlements`, `support_codes`, `platform_audit` | — | `apps/admin` + `modules/platform` |
-| `brand.ts` | branding, entitlements, reference formats | `tenant_brand_*`, `tenant_reference_formats` | Storage | `modules/branding` |
 | `email.ts`, `email-templates.ts` | email sending | — | Resend | `@vardren/notifications` |
 | `push.ts`, `notifications.ts` | push, in-app notifications | `push_subscriptions`, `operational_records` (notifications) | Web Push | `@vardren/notifications` |
 | `recovery.ts`, `rate-limit.ts` | recovery codes, attempt counting | `vardren_recovery`, `vardren_limits` | — | `@vardren/auth` |

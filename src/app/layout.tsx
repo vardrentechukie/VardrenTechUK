@@ -6,11 +6,11 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/toast";
 import { PwaProvider } from "@/components/providers/pwa";
-import { BrandRuntime } from "@/components/brand/brand-runtime";
+import { brand, brandTitle } from "@/config/brand";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
-  title: { default: "Vardren · Your workforce. Your operations. One platform.", template: "%s · Vardren" },
+  title: { default: brandTitle, template: `%s · ${brand.name}` },
   manifest: "/manifest.webmanifest",
   applicationName: "Vardren",
   appleWebApp: { capable: true, title: "Vardren", statusBarStyle: "black-translucent" },
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F5F4F9",
+  themeColor: brand.chrome.themeColour,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -37,7 +37,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-full">
         <ThemeProvider>
           <PwaProvider>
-            <BrandRuntime />
             {children}
             <Toaster />
           </PwaProvider>
