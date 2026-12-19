@@ -2,22 +2,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText } from "lucide-react";
+import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
 import { AdminActions, NoticeBar } from "./api";
+import { roleLabels, type PlatformRole } from "@/domain/platform/roles";
 
 const nav = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/organisations", label: "Companies", icon: Building2 },
+  { href: "/admin/users", label: "Platform users", icon: UsersRound },
   { href: "/admin/support", label: "Support access", icon: LifeBuoy },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/system/health", label: "System health", icon: Activity },
 ] as const;
 
 /** The platform console frame. The server layout has already decided this person may see it. */
-export function AdminShell({ email, children }: { email: string; children: React.ReactNode }) {
+export function AdminShell({ email, role, children }: { email: string; role: PlatformRole; children: React.ReactNode }) {
   const pathname = usePathname();
   const current = (item: (typeof nav)[number]) => ("exact" in item && item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`));
   const links = (
@@ -35,7 +37,7 @@ export function AdminShell({ email, children }: { email: string; children: React
         <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
           <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
           <div className="flex-1 p-2">{links}</div>
-          <p className="truncate p-4 text-xs text-fg-muted" title={email}>{email}</p>
+          <p className="truncate p-4 text-xs text-fg-muted" title={email}>{email}<span className="block">{roleLabels[role]}</span></p>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex min-h-14 items-center gap-2 rounded-b-[28px] bg-deep-navy px-3 pt-[env(safe-area-inset-top)] text-white md:hidden"><Wordmark tone="reverse" height={18} /><Badge tone="info">Platform</Badge></div>

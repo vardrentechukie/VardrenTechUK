@@ -3,9 +3,10 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { HttpError } from "./auth-session";
 import { requirePlatformAdmin } from "./platform";
+import type { PlatformRole } from "@/domain/platform/roles";
 
 export type AdminLoad =
-  | { status: "ok"; email: string }
+  | { status: "ok"; email: string; role: PlatformRole }
   | { status: "redirect"; to: string }
   | { status: "missing" }
   | { status: "mfa" }
@@ -21,7 +22,7 @@ export const loadAdmin = cache(async (): Promise<AdminLoad> => {
   const next = encodeURIComponent(/^\/admin(\/|\?|$)/.test(requested) && !requested.includes("//") ? requested : "/admin");
   try {
     const admin = await requirePlatformAdmin(requestHeaders);
-    return { status: "ok", email: admin.email };
+    return { status: "ok", email: admin.email, role: admin.role };
   } catch (error) {
     if (error instanceof HttpError) {
       const code = (error.details as { code?: string } | undefined)?.code;
