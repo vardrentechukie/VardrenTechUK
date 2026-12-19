@@ -50,7 +50,7 @@ Service → **Variables** → **Raw Editor**, then paste and fill in.
 | Variable | Why |
 | --- | --- |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Push notifications, including lone-worker and emergency alerts to control. Generate a key pair on your own computer with `npx web-push generate-vapid-keys`. Set `VAPID_SUBJECT` to `mailto:` plus a support address. The public key is built into the app, so redeploy after setting it. |
-| `PLATFORM_ADMIN_EMAILS` | Your own sign-in email, to reach the platform console at `/console`. |
+| `PLATFORM_ADMIN_EMAILS` | Your own sign-in email, to reach the platform console at `/admin`. |
 | `CHAT_SIGNAL_SECRET` | A random secret of at least 32 characters (`openssl rand -hex 24`) for instant chat updates. Without it, chat refreshes every 20 seconds. |
 
 ### Optional

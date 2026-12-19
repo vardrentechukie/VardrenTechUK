@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { PlatformConsole } from "@/prototype/platform/console";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Vardren · Platform Console", robots: { index: false, follow: false } };
-
-export default function ConsolePage() {
-  return <PlatformConsole />;
+/** The console moved to /admin. The old address keeps working. */
+export default function ConsoleRedirect() {
+  redirect("/admin");
 }

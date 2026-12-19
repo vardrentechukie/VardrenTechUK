@@ -9,6 +9,8 @@ import { isCompanyAddress } from "@/domain/tenant-address";
 import { plans } from "@/domain/plans";
 import { isSessionLocked } from "./secure-access";
 import { resolveTheoConfig } from "@/domain/theo/config";
+import { auditQuery, auditRange, likeTerm, AUDIT_PAGE_SIZE } from "@/domain/platform/audit-query";
+import { normaliseEntitlements, grantedModules, sellableModules } from "@/domain/platform/entitlements";
 
 /**
  * Platform Console: the only code that works across companies. It is deliberately narrow.
@@ -87,6 +89,50 @@ export async function platformAction(headers: Headers, action: string, input: un
       if (error) throw new HttpError(503, "Theo's settings are not available yet. The Theo database migration has not been applied to this environment.", { code: "THEO_MIGRATION_MISSING" });
       await record(db, admin, body.enabled ? "Theo switched on" : "Theo switched off", target, { enabled: body.enabled });
       return null;
+    }
+    case "platform.company": {
+      // Facts about one company: its plan, modules, state, counts and the platform actions taken on it. Never its records, messages or people.
+      const body = company.parse(input);
+      const target = await load(body.id);
+      const [{ data: rows, error }, { data: entitlement }, { data: audit }, { data: support }, { data: theoRow }] = await Promise.all([
+        db.rpc("platform_company_overview", {}) as PromiseLike<{ data: { id: string }[] | null; error: unknown }>,
+        db.from("tenant_entitlements").select("plan,apps,updated_at").eq("organization_id", target.id).maybeSingle(),
+        db.from("platform_audit").select("id,at,actor_email,action,detail").eq("organization_id", target.id).order("at", { ascending: false }).limit(20),
+        db.from("support_codes").select("id,created_at,redeem_before,session_minutes,note,redeemed_at,session_until,revoked_at").eq("organization_id", target.id).order("created_at", { ascending: false }).limit(10),
+        db.from("theo_org_settings").select("enabled").eq("organization_id", target.id).maybeSingle(),
+      ]);
+      const overview = (rows ?? []).find((row) => row.id === target.id);
+      if (error || !overview) throw new Error("The company could not be loaded.");
+      const stored = ((entitlement as { apps: string[] | null } | null)?.apps ?? null);
+      return { company: overview, modules: { available: sellableModules, granted: grantedModules(stored), all: stored === null }, audit: audit ?? [], support: support ?? [], theoEnabled: Boolean((theoRow as { enabled: boolean } | null)?.enabled) };
+    }
+    case "platform.setModules": {
+      await write();
+      const body = company.extend({ modules: z.array(z.string().max(40)).max(40).nullable() }).parse(input);
+      const target = await load(body.id);
+      const result = normaliseEntitlements(body.modules);
+      if (!result.ok) throw new HttpError(400, result.reason);
+      const { data: before } = await db.from("tenant_entitlements").select("apps").eq("organization_id", target.id).maybeSingle();
+      const { error } = await db.from("tenant_entitlements").upsert({ organization_id: target.id, apps: result.apps, updated_by: admin.id, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+      if (error) throw new Error("The modules could not be changed.");
+      await record(db, admin, "Modules changed", target, { before: (before as { apps: string[] | null } | null)?.apps ?? null, after: result.apps });
+      return null;
+    }
+    case "platform.auditLog": {
+      const query = auditQuery.safeParse(input ?? {});
+      if (!query.success) throw new HttpError(400, query.error.issues[0]?.message ?? "Check the filters.");
+      const filter = query.data;
+      const { start, end } = auditRange(filter);
+      let request = db.from("platform_audit").select("id,at,actor_email,action,organization_id,organization_name,detail", { count: "exact" }).order("at", { ascending: false }).order("id", { ascending: false });
+      if (filter.organizationId) request = request.eq("organization_id", filter.organizationId);
+      if (filter.actor) request = request.ilike("actor_email", `%${likeTerm(filter.actor)}%`);
+      if (filter.action) request = request.ilike("action", `%${likeTerm(filter.action)}%`);
+      if (start) request = request.gte("at", start);
+      if (end) request = request.lt("at", end);
+      const offset = (filter.page - 1) * AUDIT_PAGE_SIZE;
+      const { data, error, count } = await request.range(offset, offset + AUDIT_PAGE_SIZE - 1);
+      if (error) throw new Error("The audit trail could not be loaded.");
+      return { rows: data ?? [], total: count ?? 0, page: filter.page, pageSize: AUDIT_PAGE_SIZE };
     }
     case "platform.createCompany": {
       await write();
