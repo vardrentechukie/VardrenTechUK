@@ -18,7 +18,7 @@ export function UsersPage() {
   const { change } = useAdminActions();
   const [adding, setAdding] = React.useState(false);
   return <Async state={state}>{(data) => {
-    const owner = data.me.role === "owner";
+    const owner = data.me.role === "owner"; // the server checks again on every action
     const active = data.admins.filter((row) => row.enabled);
     return <>
       <PageHeader title="Platform users" description="Who can use this console, and what each person may do. Nobody here can see a company's own records, whatever the role."

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Async, Empty, Panel } from "./common";
-import { ago, call, useAdminActions, useAdminData } from "./api";
+import { ago, call, useAdminActions, useAdminData, useCan } from "./api";
 import { CreateCompanyDialog } from "./dialogs";
 import { PageHeader } from "./shell";
 import { useNow } from "@/lib/use-now";
@@ -18,10 +18,11 @@ export function CompaniesPage() {
   const state = useAdminData<Overview>("platform.overview");
   const { change } = useAdminActions();
   const now = useNow();
+  const manage = useCan("manage_companies");
   const [query, setQuery] = React.useState("");
   const [creating, setCreating] = React.useState(false);
   return <>
-    <PageHeader title="Companies" description="Open a company to change its plan, modules and status. Usage shows counts only." action={<Button onClick={() => setCreating(true)}><Plus /> New company</Button>} />
+    <PageHeader title="Companies" description="Open a company to change its plan, modules and status. Usage shows counts only." action={manage ? <Button onClick={() => setCreating(true)}><Plus /> New company</Button> : undefined} />
     <div className="relative max-w-sm"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-fg-muted" /><Input aria-label="Search companies" placeholder="Search companies" className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
     <Async state={state}>{(data) => {
       const list = data.companies.filter((item) => !query || `${item.name} ${item.slug}`.toLowerCase().includes(query.toLowerCase()));

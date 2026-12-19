@@ -36,3 +36,5 @@ Everything else in the registry is marked `planned`: `/launchpad`, `/officer`, `
 Live pages: `/admin`, `/admin/organisations`, `/admin/organisations/[id]`, `/admin/organisations/[id]/entitlements`, `/admin/support`, `/admin/audit` and `/admin/system/health`. `/console` redirects to `/admin`. The layout decides on the server (platform administrator, two-step sign-in, device unlocked) and shows an ordinary not-found page to everyone else; every API action checks again. Changes need a fresh PIN and are written to `platform_audit`.
 
 `/admin/users` lists platform users and their roles (owner, support, read only). Administrators named in `PLATFORM_ADMIN_USER_IDS` / `PLATFORM_ADMIN_EMAILS` are always owners; everyone else needs an active row in `platform_admins` (migration `20261219020000_platform_admins.sql`, applied by hand).
+
+`/admin/security` shows two-step sign-in and PIN coverage per company as counts, and lets an owner sign everyone in a company out after a suspected compromise (PIN, reason, audited). Support codes now require a reason of at least 10 characters.

@@ -11,6 +11,7 @@ import { isSessionLocked } from "./secure-access";
 import { resolveTheoConfig } from "@/domain/theo/config";
 import { auditQuery, auditRange, likeTerm, AUDIT_PAGE_SIZE } from "@/domain/platform/audit-query";
 import { actionPermission, guardAdminChange, mayRun, platformRoles, type PlatformRole } from "@/domain/platform/roles";
+import { validSupportReason } from "@/domain/platform/security";
 import { normaliseEntitlements, grantedModules, sellableModules } from "@/domain/platform/entitlements";
 
 /**
@@ -150,6 +151,35 @@ export async function platformAction(headers: Headers, action: string, input: un
       await record(db, admin, remove ? "Platform administrator removed" : "Platform administrator role changed", null, remove ? { email: target.email, role: target.role } : { email: target.email, from: target.role, to: body.role });
       return null;
     }
+    case "platform.security": {
+      // Counts per company from the sign-in tables. Never names, e-mail addresses or sessions.
+      const { getLocalAuth } = await import("@/lib/local-auth/server");
+      const { database: local } = await getLocalAuth();
+      const rows = await local.all<{ organization_id: string; active: number; mfa: number; pin: number; pin_locked: number; signed_in: number }>(
+        `SELECT m.organization_id::text AS organization_id, count(*)::int AS active,
+           count(*) FILTER (WHERE u."twoFactorEnabled" IS TRUE)::int AS mfa,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM vardren_pins p WHERE p.user_id = u.id::text))::int AS pin,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM vardren_pins p WHERE p.user_id = u.id::text AND p.locked_until > ?))::int AS pin_locked,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM session s WHERE s."userId" = u.id AND s."expiresAt" > now()))::int AS signed_in
+         FROM organization_members m JOIN "user" u ON u.id = m.user_id WHERE NOT m.disabled GROUP BY m.organization_id`, [Date.now()]);
+      const { data: orgs } = await db.from("organizations").select("id,name,slug,suspended_at").order("name");
+      const byOrg = new Map(rows.map((row) => [row.organization_id, row]));
+      return { companies: ((orgs ?? []) as { id: string; name: string; slug: string; suspended_at: string | null }[]).map((org) => ({ ...org, active: 0, mfa: 0, pin: 0, pin_locked: 0, signed_in: 0, ...byOrg.get(org.id) })) };
+    }
+    case "platform.signOutCompany": {
+      await write();
+      const body = company.extend({ reason: z.string().trim().min(5).max(300) }).parse(input);
+      const target = await load(body.id);
+      const { getLocalAuth } = await import("@/lib/local-auth/server");
+      const { database: local } = await getLocalAuth();
+      // Everyone who belongs to the company except the administrator doing this. Their sign-in credentials are left as they are: they sign in again.
+      const people = `SELECT user_id::text FROM organization_members WHERE organization_id = ? AND user_id::text <> ?`;
+      await local.run(`DELETE FROM vardren_session_locks WHERE user_id IN (${people})`, [target.id, admin.id]);
+      await local.run(`DELETE FROM vardren_stepups WHERE user_id IN (${people})`, [target.id, admin.id]);
+      const ended = await local.run(`DELETE FROM session WHERE "userId"::text IN (${people})`, [target.id, admin.id]);
+      await record(db, admin, "Everyone signed out", target, { reason: body.reason, sessionsEnded: ended });
+      return `${ended} sign-in${ended === 1 ? "" : "s"} ended. People must sign in again.`;
+    }
     case "platform.company": {
       // Facts about one company: its plan, modules, state, counts and the platform actions taken on it. Never its records, messages or people.
       const body = company.parse(input);
@@ -245,15 +275,16 @@ export async function platformAction(headers: Headers, action: string, input: un
     }
     case "platform.createSupportCode": {
       await write();
-      const body = company.extend({ minutes: z.number().int().min(15).max(240).default(60), note: z.string().trim().max(200).optional() }).parse(input);
+      const body = company.extend({ minutes: z.number().int().min(15).max(240).default(60), note: z.string().trim().max(200) })
+        .refine((value) => validSupportReason(value.note), { message: "Say why support access is needed (at least 10 characters, for example a ticket number and the problem).", path: ["note"] }).parse(input);
       const target = await load(body.id);
       if (target.suspended_at) throw new HttpError(409, "Restore this company before giving support access.");
       // 16 characters from an alphabet without look-alikes: about 80 bits, shown once and never stored.
       const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
       const raw = Array.from({ length: 16 }, () => alphabet[randomInt(alphabet.length)]).join("");
-      const { error } = await db.from("support_codes").insert({ organization_id: target.id, code_hash: createHash("sha256").update(raw).digest("hex"), created_by: admin.id, redeem_before: new Date(Date.now() + 60 * 60_000).toISOString(), session_minutes: body.minutes, note: body.note ?? null });
+      const { error } = await db.from("support_codes").insert({ organization_id: target.id, code_hash: createHash("sha256").update(raw).digest("hex"), created_by: admin.id, redeem_before: new Date(Date.now() + 60 * 60_000).toISOString(), session_minutes: body.minutes, note: body.note });
       if (error) throw new Error("The support code could not be created.");
-      await record(db, admin, "Support code created", target, { sessionMinutes: body.minutes, note: body.note ?? "" });
+      await record(db, admin, "Support code created", target, { sessionMinutes: body.minutes, note: body.note });
       return { code: raw.match(/.{4}/g)!.join("-"), redeemWithinMinutes: 60, sessionMinutes: body.minutes };
     }
     case "platform.revokeSupport": {
