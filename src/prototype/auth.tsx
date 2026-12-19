@@ -14,7 +14,7 @@ import { roles } from "@/config/roles";
 import { services, dataSource } from "@/services";
 import { afterSignupFailure } from "@/domain/signup-outcome";
 import { OrganizationSelectionRequired, MfaEnrollmentRequired, PasswordChangeRequired, TemporaryPasswordExpired, type WorkspaceSession } from "@/services/contracts";
-import { AccountSecurity } from "./account-security";
+import { AuthenticatorEnrolment } from "./authenticator-enrolment";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useVardren, D } from "./store";
 import { applyWorkspaceSession } from "./apply-login";
@@ -334,9 +334,8 @@ export function AuthFlow() {
 
           {step === "device" && (dataSource === "api" ? <StepPanel key="device">
             <Head Icon={ShieldCheck} title="Set up your authenticator" body={newAccount ? "Your account and organisation have been created. Before the workspace opens, link an authenticator app. Two-step sign-in is required for every Vardren account." : "Two-step sign-in is required for every Vardren account. Link an authenticator app before you can open the workspace."}/>
-            <div className="rounded-2xl border border-border bg-surface p-1"><AccountSecurity/></div>
+            <AuthenticatorEnrolment onComplete={async()=>{applyLogin(await services.session.currentWorkspace());setStep("site");}}/>
             {err && <Notice>{err}</Notice>}
-            <Button size="lg" block loading={busy} onClick={async()=>{setBusy(true);setErr(null);try{applyLogin(await services.session.currentWorkspace());setStep("site");}catch(error){setErr(error instanceof Error?error.message:"Complete authenticator setup first.");}finally{setBusy(false);}}}>Continue to workspace <ArrowRight aria-hidden /></Button>
           </StepPanel> : <StepPanel key="device">
             <Head Icon={Smartphone} title="Register this device" body="Vardren stores records on approved devices only, encrypted, so you can keep working without signal." />
             <div className="grid gap-2 rounded-xl border border-border bg-surface p-4 text-sm">
