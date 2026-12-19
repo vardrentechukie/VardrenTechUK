@@ -11,6 +11,7 @@ import { isSessionLocked } from "./secure-access";
 import { resolveTheoConfig } from "@/domain/theo/config";
 import { auditQuery, auditRange, likeTerm, AUDIT_PAGE_SIZE } from "@/domain/platform/audit-query";
 import { actionPermission, guardAdminChange, mayRun, platformRoles, type PlatformRole } from "@/domain/platform/roles";
+import { poundsToMicros } from "@/domain/theo/org-limits";
 import { validSupportReason } from "@/domain/platform/security";
 import { normaliseEntitlements, grantedModules, sellableModules } from "@/domain/platform/entitlements";
 
@@ -179,6 +180,40 @@ export async function platformAction(headers: Headers, action: string, input: un
       const ended = await local.run(`DELETE FROM session WHERE "userId"::text IN (${people})`, [target.id, admin.id]);
       await record(db, admin, "Everyone signed out", target, { reason: body.reason, sessionsEnded: ended });
       return `${ended} sign-in${ended === 1 ? "" : "s"} ended. People must sign in again.`;
+    }
+    case "platform.theoUsage": {
+      // Totals per company from Theo's usage log: counts and cost only, never conversations or message text.
+      const { getLocalAuth } = await import("@/lib/local-auth/server");
+      const { database: local } = await getLocalAuth();
+      const usage = await local.all<{ organization_id: string; messages_30d: number; tokens_30d: number; cost_30d: string; people_30d: number; tokens_today: number; cost_today: string }>(
+        `SELECT organization_id::text AS organization_id, count(*)::int AS messages_30d, coalesce(sum(input_tokens + output_tokens),0)::bigint AS tokens_30d,
+           coalesce(sum(cost_micros),0)::text AS cost_30d, count(DISTINCT user_id)::int AS people_30d,
+           coalesce(sum(input_tokens + output_tokens) FILTER (WHERE created_at > now() - interval '24 hours'),0)::bigint AS tokens_today,
+           coalesce(sum(cost_micros) FILTER (WHERE created_at > now() - interval '24 hours'),0)::text AS cost_today
+         FROM theo_usage WHERE created_at > now() - interval '30 days' GROUP BY organization_id`).catch(() => null);
+      const limits = await db.from("theo_org_settings").select("organization_id,enabled,tokens_per_day,cost_micros_per_day");
+      const limitsAvailable = !limits.error;
+      const settings = new Map(((limits.data ?? (await db.from("theo_org_settings").select("organization_id,enabled")).data ?? []) as { organization_id: string; enabled: boolean; tokens_per_day?: number | null; cost_micros_per_day?: number | string | null }[]).map((row) => [row.organization_id, row]));
+      const byOrg = new Map((usage ?? []).map((row) => [row.organization_id, row]));
+      const { data: orgs } = await db.from("organizations").select("id,name,slug").order("name");
+      const config = resolveTheoConfig();
+      return {
+        usageAvailable: usage !== null, limitsAvailable, serverReady: config.ready, serverLimits: config.ready ? { tokensPerOrgPerDay: config.limits.tokensPerOrgPerDay, costMicrosPerOrgPerDay: config.limits.costMicrosPerOrgPerDay } : null,
+        companies: ((orgs ?? []) as { id: string; name: string; slug: string }[]).map((org) => { const use = byOrg.get(org.id); const set = settings.get(org.id);
+          return { ...org, enabled: Boolean(set?.enabled), messages30d: use?.messages_30d ?? 0, tokens30d: Number(use?.tokens_30d ?? 0), cost30d: Number(use?.cost_30d ?? 0), people30d: use?.people_30d ?? 0, tokensToday: Number(use?.tokens_today ?? 0), costToday: Number(use?.cost_today ?? 0),
+            tokensPerDay: set?.tokens_per_day ?? null, costMicrosPerDay: set?.cost_micros_per_day == null ? null : Number(set.cost_micros_per_day) }; }),
+      };
+    }
+    case "platform.setTheoLimits": {
+      await write();
+      const body = company.extend({ tokensPerDay: z.number().int().min(1000).max(1_000_000_000).nullable(), cost: z.string().max(12).nullable() }).parse(input);
+      const target = await load(body.id);
+      let costMicros: number | null = null;
+      if (body.cost !== null && body.cost.trim() !== "") { costMicros = poundsToMicros(body.cost); if (costMicros === null || costMicros < 1) throw new HttpError(400, "Enter the daily cost limit in pounds, for example 25 or 12.50."); }
+      const { error } = await db.from("theo_org_settings").upsert({ organization_id: target.id, tokens_per_day: body.tokensPerDay, cost_micros_per_day: costMicros, updated_by: admin.id, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+      if (error) throw new HttpError(503, "Company limits are not available yet. The Theo limits database migration has not been applied to this environment.", { code: "THEO_LIMITS_MIGRATION_MISSING" });
+      await record(db, admin, "Theo limits changed", target, { tokensPerDay: body.tokensPerDay, costMicrosPerDay: costMicros });
+      return null;
     }
     case "platform.company": {
       // Facts about one company: its plan, modules, state, counts and the platform actions taken on it. Never its records, messages or people.

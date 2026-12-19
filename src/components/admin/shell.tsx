@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText, ShieldCheck, UsersRound } from "lucide-react";
+import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ const nav = [
   { href: "/admin/organisations", label: "Companies", icon: Building2 },
   { href: "/admin/users", label: "Platform users", icon: UsersRound },
   { href: "/admin/security", label: "Security", icon: ShieldCheck },
+  { href: "/admin/theo/usage", label: "Theo usage", icon: Sparkles },
   { href: "/admin/support", label: "Support access", icon: LifeBuoy },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/system/health", label: "System health", icon: Activity },

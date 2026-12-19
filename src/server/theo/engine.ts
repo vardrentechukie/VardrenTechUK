@@ -1,4 +1,5 @@
 import { costMicros, resolveTheoConfig, theoAvailability, type TheoConfig } from "@/domain/theo/config";
+import { applyOrgOverride } from "@/domain/theo/org-limits";
 import { theoSystemPrompt } from "@/domain/theo/prompt";
 import { cleanText, untrustedResult } from "@/domain/theo/sanitise";
 import { HttpError } from "../auth-session";
@@ -7,7 +8,7 @@ import type { Db } from "../chat";
 import { suiteAction } from "../suite";
 import { createCerebrasModel, ProviderError, type ModelCall, type ModelMessage, type TheoModel } from "./provider";
 import { publicAction, type PublicAction } from "./actions";
-import { theoSwitchedOn, addMessage, actionsFor, createAction, createConversation, ownConversation, recentMessages, recordToolCall, recordUsage, touchConversation, usageSince } from "./store";
+import { theoSwitchedOn, addMessage, actionsFor, createAction, createConversation, ownConversation, recentMessages, recordToolCall, recordUsage, touchConversation, usageSince, orgLimitOverride } from "./store";
 import { declaration, hashArgs, runTool, toolsFor, type Runner, type ToolEnv } from "./tools";
 
 export type TheoEvent =
@@ -34,8 +35,8 @@ export function theoStatusFor(ctx: Context, config: TheoConfig = resolveTheoConf
 
 async function enforceLimits(db: Db, ctx: Context, config: Extract<TheoConfig, { ready: true }>, now: Date) {
   const day = new Date(now.getTime() - 86_400_000), hour = new Date(now.getTime() - 3_600_000);
-  const [org, user, recent] = await Promise.all([usageSince(db, ctx.organization.id, day), usageSince(db, ctx.organization.id, day, ctx.user.id), usageSince(db, ctx.organization.id, hour, ctx.user.id)]);
-  const limits = config.limits;
+  const [org, user, recent, override] = await Promise.all([usageSince(db, ctx.organization.id, day), usageSince(db, ctx.organization.id, day, ctx.user.id), usageSince(db, ctx.organization.id, hour, ctx.user.id), orgLimitOverride(db, ctx.organization.id)]);
+  const limits = applyOrgOverride(config.limits, override);
   if (org.capped || user.capped || recent.capped) throw new HttpError(429, "Theo is busy. Try again later.");
   if (recent.messages >= limits.messagesPerUserPerHour) throw new HttpError(429, "You have reached the hourly limit for Theo. Try again later.", { code: "THEO_RATE" });
   if (user.tokens >= limits.tokensPerUserPerDay) throw new HttpError(429, "You have reached your daily limit for Theo.", { code: "THEO_USER_LIMIT" });

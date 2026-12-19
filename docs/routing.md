@@ -38,3 +38,5 @@ Live pages: `/admin`, `/admin/organisations`, `/admin/organisations/[id]`, `/adm
 `/admin/users` lists platform users and their roles (owner, support, read only). Administrators named in `PLATFORM_ADMIN_USER_IDS` / `PLATFORM_ADMIN_EMAILS` are always owners; everyone else needs an active row in `platform_admins` (migration `20261219020000_platform_admins.sql`, applied by hand).
 
 `/admin/security` shows two-step sign-in and PIN coverage per company as counts, and lets an owner sign everyone in a company out after a suspected compromise (PIN, reason, audited). Support codes now require a reason of at least 10 characters.
+
+`/admin/theo/usage` shows Theo messages, tokens and cost per company (counts only) and lets an owner set a company's daily token and cost limits (migration `20261219030000_theo_org_limits.sql`). A company limit can only tighten the server-wide limits.

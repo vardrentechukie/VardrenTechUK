@@ -14,3 +14,5 @@ export const supportStatus = (row: Pick<SupportRow, "redeem_before" | "redeemed_
 export type AdminUser = { userId: string; email: string; role: "owner" | "support" | "read_only"; enabled: boolean; createdAt: string; addedBy: string | null };
 export type AdminUsers = { me: { id: string; role: string }; configuredOwners: number; migrationApplied: boolean; admins: AdminUser[] };
 export type SecurityRow = { id: string; name: string; slug: string; suspended_at: string | null; active: number; mfa: number; pin: number; pin_locked: number; signed_in: number };
+export type TheoUsageRow = { id: string; name: string; slug: string; enabled: boolean; messages30d: number; tokens30d: number; cost30d: number; people30d: number; tokensToday: number; costToday: number; tokensPerDay: number | null; costMicrosPerDay: number | null };
+export type TheoUsage = { usageAvailable: boolean; limitsAvailable: boolean; serverReady: boolean; serverLimits: { tokensPerOrgPerDay: number; costMicrosPerOrgPerDay: number } | null; companies: TheoUsageRow[] };
