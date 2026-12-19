@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { Check, Copy, Smartphone } from "lucide-react";
+import QRCode from "qrcode";
 import { authClient } from "@/lib/local-auth/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,14 @@ export function AuthenticatorEnrolment({ onComplete }: { onComplete: () => void 
   const [copied, setCopied] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [qr, setQr] = React.useState<string>();
+  // The QR image is drawn in this browser from the one-time setup link. The key is never sent to a QR or any other third-party service.
+  React.useEffect(() => {
+    if (!setup) return;
+    let active = true;
+    QRCode.toDataURL(setup.uri, { errorCorrectionLevel: "M", margin: 2, width: 224 }).then((url) => { if (active) setQr(url); }).catch(() => { if (active) setQr(undefined); });
+    return () => { active = false; };
+  }, [setup]);
   const stage = enrolmentStage({ setupKey: setup?.key ?? "", backupCodesPending: backupCodes.length > 0 });
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -47,13 +56,16 @@ export function AuthenticatorEnrolment({ onComplete }: { onComplete: () => void 
       {([["password", "1. Get setup key"], ["verify", "2. Enter code"], ["backup-codes", "3. Save backup codes"]] as const).map(([id, label]) => <li key={id} aria-current={stage === id ? "step" : undefined} className={stage === id ? "text-fg" : undefined}>{label}</li>)}
     </ol>
     {stage === "password" && <>
-      <p className="text-sm text-fg-secondary">You need an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or 1Password. Confirm your password to get your setup key.</p>
+      <p className="text-sm text-fg-secondary">You need an authenticator app on your phone, such as Microsoft Authenticator, Google Authenticator or 1Password. Microsoft Authenticator works: use its Add account, then Other account option. Confirm your password to get your setup key.</p>
       <Field label="Your account password" htmlFor="enrol-password" required><Input id="enrol-password" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && password && !busy) void start(); }} autoComplete="current-password" /></Field>
       <Button size="lg" block loading={busy} disabled={!password} onClick={start}>Get setup key</Button>
       {!password && <p className="text-xs text-fg-muted">Enter your password to continue.</p>}
     </>}
     {stage === "verify" && setup && <>
-      <p className="text-sm text-fg-secondary">In your authenticator app choose <strong>Add account</strong>, then <strong>Enter a setup key</strong> and type the key below (on a phone you can use the link instead). Then enter the six-digit code the app shows.</p>
+      <p className="text-sm text-fg-secondary">In <strong>Microsoft Authenticator</strong> (or Google Authenticator and similar apps) choose <strong>Add account</strong>, then <strong>Other account (Google, Facebook, etc.)</strong> and scan this code. The account will be listed as Vardren.</p>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a local data: URL; next/image cannot optimise it */}
+      {qr && <img src={qr} width={224} height={224} alt="QR code for your authenticator app. If you cannot scan it, use the setup key below." className="mx-auto rounded-xl border border-border bg-white" />}
+      <p className="text-xs text-fg-muted">Cannot scan? In the app choose <strong>Or enter code manually</strong> and type this key.</p>
       <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-sunken p-3">
         <code className="min-w-0 flex-1 break-all font-mono text-sm" aria-label="Setup key">{groupSetupKey(setup.key)}</code>
         <Button type="button" variant="secondary" size="sm" onClick={async () => { try { await navigator.clipboard.writeText(setup.key); setCopied(true); } catch { setCopied(false); } }}>{copied ? <><Check aria-hidden /> Copied</> : <><Copy aria-hidden /> Copy</>}</Button>
