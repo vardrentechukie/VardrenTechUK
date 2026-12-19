@@ -10,7 +10,7 @@ Vardren uses one domain (vardren.co.uk) and path-based routing. There are no per
 | `/login` | Sign-in. Rewrites to the same application as `/prototype` and `/app`. |
 | `/company` and `/company/<application>/<section>` | The signed-in company workspace. Deep-linkable, refresh-safe. The company comes from the signed-in session, not the address. |
 | `/<company>/<application>/<section>` | The older company address, kept so existing links and branded sign-in still work. |
-| `/client`, `/console`, `/support`, `/invite`, `/statement/approve`, `/api/*` | Unchanged. |
+| `/client`, `/support`, `/invite`, `/statement/approve`, `/api/*` | Unchanged. |
 
 `/prototype` and `/app` still work. After sign-in on `/login`, `/prototype` or `/app` the address moves to `/company`.
 
@@ -18,7 +18,7 @@ In `/company/<application>/<section>` the application is a path segment (`worksp
 
 ## What is not built
 
-Everything else in the registry is marked `planned`: `/launchpad`, `/officer`, `/command` as a separate workspace, the `/client/*` portal pages, `/careers`, `/candidate`, `/theo`, `/admin` (the platform console is at `/console`), `/account`, `/help`, `/api/v1`, and the deeper `/company/...` paths that do not match an existing section (for example `/company/workforce/forecasting`). They have no pages and must not be linked to or given placeholder pages. The first segments are reserved so no company can take them.
+Everything else in the registry is marked `planned`: `/launchpad`, `/officer`, `/command` as a separate workspace, the `/client/*` portal pages, `/careers`, `/candidate`, `/theo`, `/account`, `/help`, `/api/v1`, and the deeper `/company/...` paths that do not match an existing section (for example `/company/workforce/forecasting`). They have no pages and must not be linked to or given placeholder pages. The first segments are reserved so no company can take them.
 
 ## Rules in force
 
@@ -30,3 +30,7 @@ Everything else in the registry is marked `planned`: `/launchpad`, `/officer`, `
 
 1. **Company names in addresses.** The current design takes the company from the address alone, which scopes the sign-in page and refuses to fall back to another company. Removing `/<company>` addresses moves branding and the company check to the session and the organisation picker, and removes branded sign-in. Not done yet.
 2. **Separate workspaces** (`/officer` PWA, `/command`, `/candidate`, `/theo`, `/admin`, `/account`) are each a build of their own, including the officer manifest (start URL `/officer`, scope `/officer/`) and scoped service worker.
+
+## Platform console (`/admin`)
+
+Live pages: `/admin`, `/admin/organisations`, `/admin/organisations/[id]`, `/admin/organisations/[id]/entitlements`, `/admin/support`, `/admin/audit` and `/admin/system/health`. `/console` redirects to `/admin`. The layout decides on the server (platform administrator, two-step sign-in, device unlocked) and shows an ordinary not-found page to everyone else; every API action checks again. Changes need a fresh PIN and are written to `platform_audit`.

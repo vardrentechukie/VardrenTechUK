@@ -1,0 +1,54 @@
+"use client";
+import * as React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Wordmark } from "@/components/brand/wordmark";
+import { cn } from "@/lib/utils";
+import { AdminActions, NoticeBar } from "./api";
+
+const nav = [
+  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/admin/organisations", label: "Companies", icon: Building2 },
+  { href: "/admin/support", label: "Support access", icon: LifeBuoy },
+  { href: "/admin/audit", label: "Audit log", icon: ScrollText },
+  { href: "/admin/system/health", label: "System health", icon: Activity },
+] as const;
+
+/** The platform console frame. The server layout has already decided this person may see it. */
+export function AdminShell({ email, children }: { email: string; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const current = (item: (typeof nav)[number]) => ("exact" in item && item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`));
+  const links = (
+    <nav aria-label="Platform" className="grid gap-0.5 max-md:grid-flow-col max-md:auto-cols-max">
+      {nav.map((item) => (
+        <Link key={item.href} href={item.href} aria-current={current(item) ? "page" : undefined}
+          className={cn("flex h-10 items-center gap-2.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors", current(item) ? "soft-pill font-medium text-fg ring-1 ring-primary/20" : "text-fg-muted hover:bg-surface-hover hover:text-fg")}>
+          <item.icon className="size-4" aria-hidden /><span>{item.label}</span>
+        </Link>))}
+    </nav>
+  );
+  return (
+    <AdminActions>
+      <div className="flex h-dvh gap-3 p-0 text-fg md:p-3">
+        <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
+          <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>
+          <div className="flex-1 p-2">{links}</div>
+          <p className="truncate p-4 text-xs text-fg-muted" title={email}>{email}</p>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-14 items-center gap-2 rounded-b-[28px] bg-deep-navy px-3 pt-[env(safe-area-inset-top)] text-white md:hidden"><Wordmark tone="reverse" height={18} /><Badge tone="info">Platform</Badge></div>
+          <div className="overflow-x-auto px-2 md:hidden">{links}</div>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto md:soft-panel">
+            <div className="mx-auto grid w-full max-w-6xl content-start gap-6 p-6 lg:px-10 lg:py-8"><NoticeBar />{children}</div>
+          </main>
+        </div>
+      </div>
+    </AdminActions>
+  );
+}
+
+export function PageHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+  return <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-[-0.02em]">{title}</h1>{description && <p className="mt-1 max-w-2xl text-sm text-fg-muted">{description}</p>}</div>{action}</header>;
+}

@@ -16,7 +16,7 @@ const targets = [
   ["admin", "/company/compliance/matrix", "compliance-matrix"], ["admin", "/company/compliance/licences", "compliance-licences"],
   ["admin", "/company/operations/incidents", "ops-incidents"], ["admin", "/company/intelligence/reports", "intel-reports"],
   ["admin", "/company/clients/sites", "clients-sites"], ["admin", "/company/communications/messages", "communications"], ["admin", "/company/reports", "reports"],
-  ["admin", "/company/settings", "settings"], ["controller", "/company/command", "command"], ["officer", "/company", "officer-home"], ["platform@example.test", "/console", "platform-console"],
+  ["admin", "/company/settings", "settings"], ["controller", "/company/command", "command"], ["officer", "/company", "officer-home"], ["platform@example.test", "/admin", "platform-console"],
 ];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
