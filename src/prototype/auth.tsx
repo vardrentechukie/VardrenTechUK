@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { roles } from "@/config/roles";
 import { services, dataSource } from "@/services";
+import { afterSignupFailure } from "@/domain/signup-outcome";
 import { OrganizationSelectionRequired, MfaEnrollmentRequired, PasswordChangeRequired, TemporaryPasswordExpired, type WorkspaceSession } from "@/services/contracts";
 import { AccountSecurity } from "./account-security";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -31,6 +32,7 @@ export function AuthFlow() {
   const [pw, setPw] = React.useState("");
   const [code, setCode] = React.useState("");
   const [mfaFactorId, setMfaFactorId] = React.useState<string>();
+  const [newAccount, setNewAccount] = React.useState(false);
   const [recoveryCodes, setRecoveryCodes] = React.useState<string[]>([]);
   const [recoveryCode, setRecoveryCode] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -204,7 +206,9 @@ export function AuthFlow() {
       if ("requiresMfa" in signedIn) { setMfaFactorId("local"); setStep("mfa"); }
       else { applyLogin(signedIn); s.setAuthenticatedRoleId("org-admin"); if (D.sites.length >= 1) finish(D.sites[0].id); else setStep("site"); }
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Could not create the account.");
+      // The account and organisation exist; the workspace stays closed until an authenticator is enrolled. That is the next step, not a failure.
+      if (afterSignupFailure(error) === "enrol-authenticator") { setErr(null); setNewAccount(true); setStep("device"); }
+      else setErr(error instanceof Error ? error.message : "Could not create the account.");
     } finally { setBusy(false); }
   };
   const addFirstSite = async () => {
@@ -329,7 +333,7 @@ export function AuthFlow() {
           </StepPanel>}
 
           {step === "device" && (dataSource === "api" ? <StepPanel key="device">
-            <Head Icon={ShieldCheck} title="Secure your account" body="Your organisation requires an authenticator app before you can open its workspace."/>
+            <Head Icon={ShieldCheck} title="Set up your authenticator" body={newAccount ? "Your account and organisation have been created. Before the workspace opens, link an authenticator app. Two-step sign-in is required for every Vardren account." : "Two-step sign-in is required for every Vardren account. Link an authenticator app before you can open the workspace."}/>
             <div className="rounded-2xl border border-border bg-surface p-1"><AccountSecurity/></div>
             {err && <Notice>{err}</Notice>}
             <Button size="lg" block loading={busy} onClick={async()=>{setBusy(true);setErr(null);try{applyLogin(await services.session.currentWorkspace());setStep("site");}catch(error){setErr(error instanceof Error?error.message:"Complete authenticator setup first.");}finally{setBusy(false);}}}>Continue to workspace <ArrowRight aria-hidden /></Button>

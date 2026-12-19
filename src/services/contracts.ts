@@ -52,6 +52,7 @@ export class TemporaryPasswordExpired extends Error {
   constructor(message="Your temporary password has expired. Ask HR to issue a new one."){super(message);}
 }
 export class MfaEnrollmentRequired extends Error {
+  readonly code = "MFA_ENROLLMENT_REQUIRED";
   constructor(){super("Set up an authenticator before opening this organization.");}
 }
 
