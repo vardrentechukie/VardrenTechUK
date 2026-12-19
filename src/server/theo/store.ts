@@ -1,3 +1,4 @@
+import type { OrgLimitOverride } from "@/domain/theo/org-limits";
 import type { Db } from "../chat";
 
 /**
@@ -22,6 +23,17 @@ const must = <T>(result: { data: T | null; error: { message: string } | null }, 
 export async function theoSwitchedOn(db: Db, organizationId: string): Promise<boolean> {
   const { data, error } = await db.from("theo_org_settings").select("enabled").eq("organization_id", organizationId).maybeSingle();
   return !error && (data as { enabled: boolean } | null)?.enabled === true;
+}
+
+/**
+ * The company's own Theo limits from the Platform Console. If they cannot be read (for instance the migration is not applied), the
+ * server-wide limits simply apply: an override only ever tightens them, so failing to read it can never loosen anything.
+ */
+export async function orgLimitOverride(db: Db, organizationId: string): Promise<OrgLimitOverride | null> {
+  const { data, error } = await db.from("theo_org_settings").select("tokens_per_day,cost_micros_per_day").eq("organization_id", organizationId).maybeSingle();
+  if (error || !data) return null;
+  const row = data as { tokens_per_day: number | null; cost_micros_per_day: number | string | null };
+  return { tokensPerDay: row.tokens_per_day, costMicrosPerDay: row.cost_micros_per_day === null ? null : Number(row.cost_micros_per_day) };
 }
 
 export async function createConversation(db: Db, organizationId: string, userId: string, title: string) {
