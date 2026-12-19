@@ -34,3 +34,19 @@ test("a disabled or unknown person cannot be changed", () => {
   assert.match(guardAdminChange("a", { kind: "remove", targetId: "c" }, rows, 0), /not a platform administrator/);
   assert.match(guardAdminChange("a", { kind: "remove", targetId: "nobody" }, rows, 0), /not a platform administrator/);
 });
+
+import { mfaCoverage, validSupportReason } from "../src/domain/platform/security.ts";
+test("two-step coverage is counted without rounding anyone up to complete", () => {
+  assert.deepEqual(mfaCoverage(0, 0), { percent: 0, level: "empty" });
+  assert.deepEqual(mfaCoverage(3, 3), { percent: 100, level: "complete" });
+  assert.deepEqual(mfaCoverage(300, 299), { percent: 99, level: "partial" });
+  assert.deepEqual(mfaCoverage(5, 0), { percent: 0, level: "none" });
+  assert.equal(mfaCoverage(5, 9).level, "complete", "never more than everyone");
+});
+test("a support reason must be a real sentence, not filler", () => {
+  assert.equal(validSupportReason("fix"), false);
+  assert.equal(validSupportReason("aaaaaaaaaaaa"), false);
+  assert.equal(validSupportReason("          "), false);
+  assert.equal(validSupportReason("Ticket 1432, site access fault"), true);
+  assert.equal(validSupportReason("x".repeat(201)), false);
+});

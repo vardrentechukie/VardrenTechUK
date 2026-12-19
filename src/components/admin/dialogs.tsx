@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { plans } from "@/domain/plans";
+import { validSupportReason } from "@/domain/platform/security";
 import { isCompanyAddress } from "@/domain/tenant-address";
 
 const selectClass = "h-10 rounded-md border border-border bg-surface-raised px-2 text-sm sm:h-8";
@@ -37,8 +38,8 @@ export function SupportDialog({ company, onClose, onCreate }: { company: { name:
     <Dialog open={!!company} onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent>
       <DialogHeader><DialogTitle>Support access to {company?.name}</DialogTitle><DialogDescription>Creates a one-time code. Whoever redeems it gets full administrator rights in this company until the time runs out. The company&apos;s own administrators can see them and everything they do.</DialogDescription></DialogHeader>
       <label className="grid gap-1 text-sm font-medium">Session length<select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} className={selectClass}>{[15, 30, 60, 120, 240].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select></label>
-      <label className="grid gap-1 text-sm font-medium">What is it for? <span className="font-normal text-fg-muted">(optional, recorded)</span><Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} placeholder="Ticket 1432, fixing site access" /></label>
-      <DialogFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => onCreate(minutes, note.trim())}>Create code</Button></DialogFooter>
+      <label className="grid gap-1 text-sm font-medium">Why is it needed? <span className="font-normal text-fg-muted">(required, recorded and shown in the audit log)</span><Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} placeholder="Ticket 1432, fixing site access" /></label>
+      <DialogFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!validSupportReason(note)} onClick={() => onCreate(minutes, note.trim())}>Create code</Button></DialogFooter>
     </DialogContent></Dialog>
   );
 }

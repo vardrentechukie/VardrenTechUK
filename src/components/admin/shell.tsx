@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText, UsersRound } from "lucide-react";
+import { Building2, Activity, LayoutDashboard, LifeBuoy, ScrollText, ShieldCheck, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Wordmark } from "@/components/brand/wordmark";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ const nav = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/organisations", label: "Companies", icon: Building2 },
   { href: "/admin/users", label: "Platform users", icon: UsersRound },
+  { href: "/admin/security", label: "Security", icon: ShieldCheck },
   { href: "/admin/support", label: "Support access", icon: LifeBuoy },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/system/health", label: "System health", icon: Activity },
@@ -32,7 +33,7 @@ export function AdminShell({ email, role, children }: { email: string; role: Pla
     </nav>
   );
   return (
-    <AdminActions>
+    <AdminActions role={role}>
       <div className="flex h-dvh gap-3 p-0 text-fg md:p-3">
         <aside className="soft-panel hidden w-60 shrink-0 flex-col md:flex">
           <div className="flex h-14 items-center gap-2 px-4"><Wordmark tone="auto" height={18} /><Badge tone="info">Platform</Badge></div>

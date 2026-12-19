@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { accessCall } from "@/services/api";
 import { cn } from "@/lib/utils";
+import { can, type PlatformRole, type Permission } from "@/domain/platform/roles";
 
 export class ApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message); } }
 
@@ -40,12 +41,12 @@ export function useAdminData<T>(action: string, input: unknown = null): Loaded<T
 }
 
 type Notice = { tone: "ok" | "bad"; text: string } | null;
-type Actions = { change: (run: () => Promise<unknown>, done: string, after?: () => void) => Promise<void>; notice: Notice; dismiss: () => void };
+type Actions = { role: PlatformRole; change: (run: () => Promise<unknown>, done: string, after?: () => void) => Promise<void>; notice: Notice; dismiss: () => void };
 const Context = React.createContext<Actions | null>(null);
 export const useAdminActions = () => { const value = React.useContext(Context); if (!value) throw new Error("AdminActions is missing."); return value; };
 
 /** Runs a change. If a fresh PIN is needed it asks once, then runs the same change again. */
-export function AdminActions({ children }: { children: React.ReactNode }) {
+export function AdminActions({ role, children }: { role: PlatformRole; children: React.ReactNode }) {
   const [notice, setNotice] = React.useState<Notice>(null);
   const [pinFor, setPinFor] = React.useState<null | (() => Promise<void>)>(null);
   const change = React.useCallback<Actions["change"]>(async (run, done, after) => {
@@ -59,9 +60,12 @@ export function AdminActions({ children }: { children: React.ReactNode }) {
     };
     await attempt();
   }, []);
-  const value = React.useMemo(() => ({ change, notice, dismiss: () => setNotice(null) }), [change, notice]);
+  const value = React.useMemo(() => ({ role, change, notice, dismiss: () => setNotice(null) }), [role, change, notice]);
   return <Context.Provider value={value}>{children}<PinDialog open={pinFor !== null} onCancel={() => setPinFor(null)} onConfirmed={() => { const retry = pinFor; setPinFor(null); void retry?.(); }} /></Context.Provider>;
 }
+
+/** Whether this person's role allows something. Only hides controls: the server checks every action itself. */
+export const useCan = (permission: Permission) => can(useAdminActions().role, permission);
 
 export function NoticeBar() {
   const { notice, dismiss } = useAdminActions();
