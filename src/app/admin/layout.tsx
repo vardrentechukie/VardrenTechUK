@@ -19,5 +19,5 @@ async function Gate({ children }: { children: React.ReactNode }) {
   if (result.status === "missing") notFound();
   if (result.status === "mfa") return <div className="grid h-dvh place-items-center p-6"><EmptyState title="Two-step sign-in required" body="Turn on two-step sign-in for your account before using the Platform Console." /></div>;
   if (result.status === "error") return <div className="grid h-dvh place-items-center p-6"><EmptyState title="The console could not be loaded" body={result.message} /></div>;
-  return <AdminShell email={result.email}>{children}</AdminShell>;
+  return <AdminShell email={result.email} role={result.role}>{children}</AdminShell>;
 }

@@ -2,7 +2,7 @@ export type Company = { id: string; name: string; slug: string; created_at: stri
 export type AuditRow = { id: string; at: string; actor_email: string; action: string; organization_id?: string | null; organization_name: string | null; detail: Record<string, unknown> };
 export type SupportRow = { id: string; organization_id: string; created_at: string; redeem_before: string; session_minutes: number; note: string | null; redeemed_at: string | null; session_until: string | null; revoked_at: string | null };
 export type TheoState = { dataMode: string; serverReady: boolean; serverReason: string | null; provider: string | null; migrationApplied: boolean; enabledCompanyIds: string[] };
-export type Overview = { admin: { email: string }; companies: Company[]; audit: AuditRow[]; support: SupportRow[]; health: { databaseMs: number; chatSignalConfigured: boolean; platformAdmins: number; serverTime: string }; theo: TheoState };
+export type Overview = { admin: { email: string; role: string }; companies: Company[]; audit: AuditRow[]; support: SupportRow[]; health: { databaseMs: number; chatSignalConfigured: boolean; platformAdmins: number; serverTime: string }; theo: TheoState };
 export type CompanyDetail = { company: Company; modules: { available: { id: string; label: string; description: string }[]; granted: string[]; all: boolean }; audit: AuditRow[]; support: Omit<SupportRow, "organization_id">[]; theoEnabled: boolean };
 export type AuditPage = { rows: AuditRow[]; total: number; page: number; pageSize: number };
 
@@ -11,3 +11,5 @@ export const supportStatus = (row: Pick<SupportRow, "redeem_before" | "redeemed_
   if (row.redeemed_at) return (row.session_until && Date.parse(row.session_until) > now ? "In session" : "Ended") as "In session" | "Ended";
   return (Date.parse(row.redeem_before) > now ? "Waiting to be used" : "Expired") as "Waiting to be used" | "Expired";
 };
+export type AdminUser = { userId: string; email: string; role: "owner" | "support" | "read_only"; enabled: boolean; createdAt: string; addedBy: string | null };
+export type AdminUsers = { me: { id: string; role: string }; configuredOwners: number; migrationApplied: boolean; admins: AdminUser[] };

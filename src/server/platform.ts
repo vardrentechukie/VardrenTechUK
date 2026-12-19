@@ -10,6 +10,7 @@ import { plans } from "@/domain/plans";
 import { isSessionLocked } from "./secure-access";
 import { resolveTheoConfig } from "@/domain/theo/config";
 import { auditQuery, auditRange, likeTerm, AUDIT_PAGE_SIZE } from "@/domain/platform/audit-query";
+import { actionPermission, guardAdminChange, mayRun, platformRoles, type PlatformRole } from "@/domain/platform/roles";
 import { normaliseEntitlements, grantedModules, sellableModules } from "@/domain/platform/entitlements";
 
 /**
@@ -20,17 +21,27 @@ import { normaliseEntitlements, grantedModules, sellableModules } from "@/domain
  *  - Every change needs a fresh PIN confirmation and is written to an audit trail that cannot be edited.
  */
 type Db = import("./chat").Db;
-export type PlatformAdmin = { id: string; email: string; sessionId: string };
+export type PlatformAdmin = { id: string; email: string; sessionId: string; role: PlatformRole; configured: boolean };
 
 
 export async function requirePlatformAdmin(headers: Headers): Promise<PlatformAdmin> {
   const session = await requireLocalUser(headers);
+  const id = String(session.user.id);
   const email = String(session.user.email ?? "").toLowerCase();
-  if (!isPlatformAdmin({ id: String(session.user.id), email })) throw new HttpError(404, "Not found.");
+  // Administrators named in the server configuration are always owners (break-glass). Everyone else needs an active row with a role.
+  const configured = isPlatformAdmin({ id, email });
+  let role: PlatformRole | null = configured ? "owner" : null;
+  if (!role) {
+    const { data } = await (database() as unknown as Db).from("platform_admins").select("role,email").eq("user_id", id).is("disabled_at", null).maybeSingle();
+    const row = data as { role: string; email: string } | null;
+    // The table may not exist yet (migration not applied): that simply means nobody is listed there.
+    if (row && row.email === email && (platformRoles as readonly string[]).includes(row.role)) role = row.role as PlatformRole;
+  }
+  if (!role) throw new HttpError(404, "Not found.");
   if (await isSessionLocked(String(session.session.id))) throw new HttpError(423, "This device is locked. Enter your PIN.", { code: "DEVICE_LOCKED" });
   if (!session.user.twoFactorEnabled) throw new HttpError(403, "Turn on two-step sign-in before using the Platform Console.", { code: "MFA_ENROLLMENT_REQUIRED" });
   await provisionIdentity(session.user);
-  return { id: session.user.id, email, sessionId: String(session.session.id) };
+  return { id, email, sessionId: String(session.session.id), role, configured };
 }
 
 async function record(db: Db, admin: PlatformAdmin, action: string, organization: { id: string; name: string } | null, detail: Record<string, unknown> = {}) {
@@ -56,11 +67,22 @@ async function theoOverview(db: Db) {
   };
 }
 
+type AdminRecord = { userId: string; email: string; role: PlatformRole; enabled: boolean; createdAt: string; addedBy: string | null };
+async function dbAdmins(db: Db): Promise<AdminRecord[]> {
+  const { data, error } = await db.from("platform_admins").select("user_id,email,role,created_at,added_by,disabled_at").order("created_at");
+  if (error) return [];
+  return ((data ?? []) as { user_id: string; email: string; role: PlatformRole; created_at: string; added_by: string | null; disabled_at: string | null }[])
+    .map((row) => ({ userId: row.user_id, email: row.email, role: row.role, enabled: !row.disabled_at, createdAt: row.created_at, addedBy: row.added_by }));
+}
+const configuredOwnerCount = () => platformAdminUserIds().length || platformAdminEmails().length;
+
 const company = z.object({ id: z.uuid() });
 const planSchema = z.enum(plans as unknown as [string, ...string[]]);
 
 export async function platformAction(headers: Headers, action: string, input: unknown): Promise<unknown> {
   const admin = await requirePlatformAdmin(headers);
+  if (!(action in actionPermission)) throw new HttpError(404, "Not found.");
+  if (!mayRun(admin.role, action)) throw new HttpError(403, "Your platform role does not allow that.", { code: "ROLE_FORBIDDEN" });
   const db = database() as unknown as Db;
   const write = async () => requireStepUp(admin.id, admin.sessionId);
   const load = async (id: string) => {
@@ -78,8 +100,8 @@ export async function platformAction(headers: Headers, action: string, input: un
       ]);
       if (error || auditError) throw new Error("The overview could not be loaded.");
       // Health is limited to facts about the platform itself: no company data.
-      const health = { databaseMs: Date.now() - started, chatSignalConfigured: (process.env.CHAT_SIGNAL_SECRET ?? "").length >= 32, platformAdmins: platformAdminUserIds().length || platformAdminEmails().length, serverTime: new Date().toISOString() };
-      return { admin: { email: admin.email }, companies: companies ?? [], audit: audit ?? [], support: support ?? [], health, theo: await theoOverview(db) };
+      const health = { databaseMs: Date.now() - started, chatSignalConfigured: (process.env.CHAT_SIGNAL_SECRET ?? "").length >= 32, platformAdmins: (platformAdminUserIds().length || platformAdminEmails().length) + (await dbAdmins(db)).filter((row) => row.enabled).length, serverTime: new Date().toISOString() };
+      return { admin: { email: admin.email, role: admin.role }, companies: companies ?? [], audit: audit ?? [], support: support ?? [], health, theo: await theoOverview(db) };
     }
     case "platform.setTheo": {
       await write();
@@ -88,6 +110,44 @@ export async function platformAction(headers: Headers, action: string, input: un
       const { error } = await db.from("theo_org_settings").upsert({ organization_id: target.id, enabled: body.enabled, updated_by: admin.id, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
       if (error) throw new HttpError(503, "Theo's settings are not available yet. The Theo database migration has not been applied to this environment.", { code: "THEO_MIGRATION_MISSING" });
       await record(db, admin, body.enabled ? "Theo switched on" : "Theo switched off", target, { enabled: body.enabled });
+      return null;
+    }
+    case "platform.admins": {
+      const { error } = await db.from("platform_admins").select("user_id").limit(1);
+      return { me: { id: admin.id, role: admin.role }, configuredOwners: configuredOwnerCount(), migrationApplied: !error, admins: await dbAdmins(db) };
+    }
+    case "platform.addAdmin": {
+      await write();
+      const body = z.object({ email: z.email().max(254), role: z.enum(platformRoles) }).parse(input);
+      const email = body.email.trim().toLowerCase();
+      const { getLocalAuth } = await import("@/lib/local-auth/server");
+      const { database: local } = await getLocalAuth();
+      const person = await local.get<{ id: string; name: string | null; email: string }>('SELECT id::text AS id,name,email FROM "user" WHERE lower(email)=?', [email]);
+      if (!person) throw new HttpError(404, "That person has no Vardren account yet. Ask them to sign up and turn on two-step sign-in first.");
+      await provisionIdentity({ id: person.id, name: person.name ?? "Vardren user" });
+      const existing = (await dbAdmins(db)).find((row) => row.userId === person.id);
+      if (existing?.enabled) throw new HttpError(409, "That person is already a platform administrator.");
+      const now = new Date().toISOString();
+      const { error } = await db.from("platform_admins").upsert({ user_id: person.id, email, role: body.role, added_by: admin.id, created_at: now, updated_at: now, disabled_at: null, disabled_by: null }, { onConflict: "user_id" });
+      if (error) throw new HttpError(503, "Platform roles are not available yet. The platform administrators database migration has not been applied to this environment.", { code: "ADMINS_MIGRATION_MISSING" });
+      await record(db, admin, "Platform administrator added", null, { email, role: body.role });
+      return null;
+    }
+    case "platform.setAdminRole":
+    case "platform.removeAdmin": {
+      await write();
+      const body = z.object({ userId: z.uuid(), role: z.enum(platformRoles).optional() }).parse(input);
+      const admins = await dbAdmins(db);
+      const remove = action === "platform.removeAdmin";
+      if (!remove && !body.role) throw new HttpError(400, "Choose a role.");
+      const refusal = guardAdminChange(admin.id, remove ? { kind: "remove", targetId: body.userId } : { kind: "setRole", targetId: body.userId, role: body.role! }, admins, configuredOwnerCount());
+      if (refusal) throw new HttpError(409, refusal);
+      const target = admins.find((row) => row.userId === body.userId)!;
+      const now = new Date().toISOString();
+      const patch = remove ? { disabled_at: now, disabled_by: admin.id, updated_at: now } : { role: body.role, updated_at: now };
+      const { error } = await db.from("platform_admins").update(patch).eq("user_id", body.userId).is("disabled_at", null);
+      if (error) throw new Error("The change could not be saved.");
+      await record(db, admin, remove ? "Platform administrator removed" : "Platform administrator role changed", null, remove ? { email: target.email, role: target.role } : { email: target.email, from: target.role, to: body.role });
       return null;
     }
     case "platform.company": {
