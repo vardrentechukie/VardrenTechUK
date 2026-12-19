@@ -52,7 +52,7 @@ function SignOutDialog({ company, onClose, onConfirm }: { company: SecurityRow |
   // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the dialog's fields when it closes
   React.useEffect(() => { if (!company) setReason(""); }, [company]);
   return <Dialog open={!!company} onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent>
-    <DialogHeader><DialogTitle>Sign everyone out of {company?.name}?</DialogTitle><DialogDescription>Ends every current sign-in for the people in this company. Passwords, authenticators and PINs are not changed, so they can sign in again straight away. Use it after a suspected account compromise.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Sign everyone out of {company?.name}?</DialogTitle><DialogDescription>Ends every current sign-in for the people in this company. Sign-in credentials are not changed, so they can sign in again straight away. Use it after a suspected account compromise.</DialogDescription></DialogHeader>
     <label className="grid gap-1 text-sm font-medium">Reason (recorded in the audit log)<Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} placeholder="Suspected stolen device, reported by the company…" /></label>
     <DialogFooter><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="critical" disabled={reason.trim().length < 5} onClick={() => onConfirm(reason.trim())}>Sign everyone out</Button></DialogFooter>
   </DialogContent></Dialog>;

@@ -172,7 +172,7 @@ export async function platformAction(headers: Headers, action: string, input: un
       const target = await load(body.id);
       const { getLocalAuth } = await import("@/lib/local-auth/server");
       const { database: local } = await getLocalAuth();
-      // Everyone who belongs to the company except the administrator doing this. Their passwords, authenticators and PINs are untouched: they sign in again.
+      // Everyone who belongs to the company except the administrator doing this. Their sign-in credentials are left as they are: they sign in again.
       const people = `SELECT user_id::text FROM organization_members WHERE organization_id = ? AND user_id::text <> ?`;
       await local.run(`DELETE FROM vardren_session_locks WHERE user_id IN (${people})`, [target.id, admin.id]);
       await local.run(`DELETE FROM vardren_stepups WHERE user_id IN (${people})`, [target.id, admin.id]);
