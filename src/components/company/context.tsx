@@ -8,12 +8,12 @@ import type { SuiteApps } from "@/prototype/suite/client";
 import { requestCreate } from "@/prototype/suite/intent";
 
 export type NavTo = (app: string | null, nav?: string) => void;
-type CompanyState = { data: SuiteApps; go: NavTo; hrefFor: (app: string | null, nav?: string) => string; newKey: number; startNew: (quick: { app: string; nav: string; intent: string }) => void };
+type CompanyState = { data: SuiteApps; platformAdmin: boolean; go: NavTo; hrefFor: (app: string | null, nav?: string) => string; newKey: number; startNew: (quick: { app: string; nav: string; intent: string }) => void };
 
 const Company = React.createContext<CompanyState | null>(null);
 const SELECTION_KEY = "vardren.selected-organization";
 
-export function CompanyProvider({ data, children }: { data: SuiteApps; children: React.ReactNode }) {
+export function CompanyProvider({ data, platformAdmin, children }: { data: SuiteApps; platformAdmin: boolean; children: React.ReactNode }) {
   const router = useRouter();
   const [newKey, setNewKey] = React.useState(0);
   // The server chose this organisation from the validated session. Client calls use the same one, even if another tab switched company.
@@ -26,7 +26,7 @@ export function CompanyProvider({ data, children }: { data: SuiteApps; children:
   const startNew = React.useCallback((quick: { app: string; nav: string; intent: string }) => {
     requestCreate(quick.intent); setNewKey((value) => value + 1); go(quick.app, quick.nav);
   }, [go]);
-  const value = React.useMemo(() => ({ data, go, hrefFor, newKey, startNew }), [data, go, hrefFor, newKey, startNew]);
+  const value = React.useMemo(() => ({ data, platformAdmin, go, hrefFor, newKey, startNew }), [data, platformAdmin, go, hrefFor, newKey, startNew]);
   return <Company.Provider value={value}>{children}</Company.Provider>;
 }
 

@@ -28,19 +28,33 @@ type Db = import("./chat").Db;
 export type PlatformAdmin = { id: string; email: string; sessionId: string; role: PlatformRole; configured: boolean };
 
 
+/** The platform role of a signed-in person: environment administrators are owners, everyone else needs an active row. Null when they have none. */
+async function platformRoleFor(id: string, email: string): Promise<PlatformRole | null> {
+  if (isPlatformAdmin({ id, email })) return "owner";
+  const { data } = await (database() as unknown as Db).from("platform_admins").select("role,email").eq("user_id", id).is("disabled_at", null).maybeSingle();
+  const row = data as { role: string; email: string } | null;
+  // The table may not exist yet (migration not applied): that simply means nobody is listed there.
+  return row && row.email === email && (platformRoles as readonly string[]).includes(row.role) ? (row.role as PlatformRole) : null;
+}
+
+/**
+ * Whether the signed-in person is a platform administrator. Only used to show the menu entry; it never grants anything,
+ * because /admin and every console action run `requirePlatformAdmin` again. Any failure counts as "no".
+ */
+export async function isPlatformAdminSession(headers: Headers): Promise<boolean> {
+  try {
+    const session = await requireLocalUser(headers);
+    return (await platformRoleFor(String(session.user.id), String(session.user.email ?? "").toLowerCase())) !== null;
+  } catch { return false; }
+}
+
 export async function requirePlatformAdmin(headers: Headers): Promise<PlatformAdmin> {
   const session = await requireLocalUser(headers);
   const id = String(session.user.id);
   const email = String(session.user.email ?? "").toLowerCase();
   // Administrators named in the server configuration are always owners (break-glass). Everyone else needs an active row with a role.
   const configured = isPlatformAdmin({ id, email });
-  let role: PlatformRole | null = configured ? "owner" : null;
-  if (!role) {
-    const { data } = await (database() as unknown as Db).from("platform_admins").select("role,email").eq("user_id", id).is("disabled_at", null).maybeSingle();
-    const row = data as { role: string; email: string } | null;
-    // The table may not exist yet (migration not applied): that simply means nobody is listed there.
-    if (row && row.email === email && (platformRoles as readonly string[]).includes(row.role)) role = row.role as PlatformRole;
-  }
+  const role = await platformRoleFor(id, email);
   if (!role) throw new HttpError(404, "Not found.");
   if (await isSessionLocked(String(session.session.id))) throw new HttpError(423, "This device is locked. Enter your PIN.", { code: "DEVICE_LOCKED" });
   if (!session.user.twoFactorEnabled) throw new HttpError(403, "Turn on two-step sign-in before using the Platform Console.", { code: "MFA_ENROLLMENT_REQUIRED" });
