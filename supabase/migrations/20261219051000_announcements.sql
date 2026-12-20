@@ -2,7 +2,7 @@
 -- inside the company workspace. Additive only: two new tables. Reached only through the service role.
 --  * platform_announcements: content cannot be edited once published (a trigger enforces it); an announcement is only ever withdrawn. Critical ones cannot be dismissed by people.
 --  * announcement_dismissals: one row per person who dismissed a non-critical announcement.
--- Reverse with supabase/migrations-down/20261219050000_announcements.down.sql.
+-- Reverse with supabase/migrations-down/20261219051000_announcements.down.sql.
 create table public.platform_announcements (
  id uuid primary key default gen_random_uuid(),
  title text not null check (length(title) between 3 and 120),
