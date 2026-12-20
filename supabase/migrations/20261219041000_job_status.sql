@@ -3,7 +3,7 @@
 --    counts and the last short error, so a stalled safety sweep can be seen. It never holds company data.
 --  * record_job_run(): the only way the app writes it, in one atomic statement.
 --  * platform_scheduled_jobs(): read-only view of the database's own pg_cron jobs and their latest run, for the console.
--- Reached only through the service role. Reverse with supabase/migrations-down/20261219040000_job_status.down.sql.
+-- Reached only through the service role. Reverse with supabase/migrations-down/20261219041000_job_status.down.sql.
 create table public.job_status (
  job text primary key check (job ~ '^[a-z0-9-]{3,60}$'),
  expected_every_seconds integer not null check (expected_every_seconds between 10 and 604800),
