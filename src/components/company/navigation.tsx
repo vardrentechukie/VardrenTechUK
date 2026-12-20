@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { Briefcase, Home, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react";
+import { Briefcase, Home, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck } from "lucide-react";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { PillTabs, type PillTab } from "@/components/ui/pill-tabs";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ const SIDEBAR_KEY = "vardren:sidebar";
  * "Show labels" widens it for people who prefer words, and the choice is remembered. Tablets always keep the icon pill.
  */
 export function Sidebar({ app }: { app: App | null }) {
-  const { data, hrefFor } = useCompany();
+  const { data, hrefFor, platformAdmin } = useCompany();
   const [expanded, setExpanded] = React.useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved preference after hydration
   React.useEffect(() => { setExpanded(window.localStorage.getItem(SIDEBAR_KEY) === "expanded"); }, []);
@@ -52,7 +52,10 @@ export function Sidebar({ app }: { app: App | null }) {
             );
           })}
         </nav>
-        {admin && <div className={cn("mt-1 flex flex-col items-center border-t border-white/10 pt-2", expanded && "lg:items-stretch")}>{row("admin", sidebarLabel(admin), iconFor(admin.icon), app?.id === "admin", hrefFor("admin", entryNav(admin)))}</div>}
+        {(admin || platformAdmin) && <div className={cn("mt-1 flex flex-col items-center gap-1 border-t border-white/10 pt-2", expanded && "lg:items-stretch")}>
+          {admin && row("admin", sidebarLabel(admin), iconFor(admin.icon), app?.id === "admin", hrefFor("admin", entryNav(admin)))}
+          {platformAdmin && row("platform-admin", "Platform admin", ShieldCheck, false, "/admin")}
+        </div>}
         <button type="button" onClick={toggle} aria-label={expanded ? "Hide labels" : "Show labels"} aria-expanded={expanded} title={expanded ? "Hide labels" : "Show labels"} className={cn("mt-1 hidden size-10 items-center justify-center gap-3 rounded-full text-rail-muted hover:bg-rail-hover hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-action lg:flex", expanded && "lg:w-full lg:justify-start lg:px-3")}>
           {expanded ? <PanelLeftClose className="size-[18px]" aria-hidden /> : <PanelLeftOpen className="size-[18px]" aria-hidden />}<span className={cn("hidden text-sm", wide)}>Hide labels</span>
         </button>
@@ -108,7 +111,7 @@ export function MobileBar({ app, onMenu, onNew, onSearch }: { app: App | null; o
 
 /** Phone menu: every area the person can open, grouped the same way as the desktop sidebar. */
 export function MenuSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { data, hrefFor } = useCompany();
+  const { data, hrefFor, platformAdmin } = useCompany();
   const tile = (entry: App) => { const Icon = iconFor(entry.icon); return <Link key={entry.id} href={hrefFor(entry.id, entryNav(entry))} onClick={() => onOpenChange(false)} className="grid justify-items-center gap-1 rounded-xl bg-surface-raised p-3 text-center shadow-xs"><span className="grid size-10 place-items-center rounded-full bg-action-subtle text-action-text"><Icon className="size-5" aria-hidden /></span><span className="text-xs font-medium leading-tight">{sidebarLabel(entry)}</span></Link>; };
   const admin = data.apps.find((entry) => entry.id === "admin");
   return (
@@ -117,7 +120,7 @@ export function MenuSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
         <div className="grid gap-4 overflow-y-auto p-4">
           {sidebarAreas.map((area) => { const list = area.apps.map((id) => data.apps.find((entry) => entry.id === id)).filter((entry): entry is App => !!entry && !foldedIntoLead(entry.id, data.apps)); if (!list.length) return null; return (
             <section key={area.id} className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{area.label ?? "Your work"}</h3><div className="grid grid-cols-3 gap-2">{list.map(tile)}</div></section>); })}
-          {admin && <section className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Administration</h3><div className="grid grid-cols-3 gap-2">{tile(admin)}</div></section>}
+          {(admin || platformAdmin) && <section className="grid gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Administration</h3><div className="grid grid-cols-3 gap-2">{admin && tile(admin)}{platformAdmin && <Link href="/admin" onClick={() => onOpenChange(false)} className="grid justify-items-center gap-1 rounded-xl bg-surface-raised p-3 text-center shadow-xs"><span className="grid size-10 place-items-center rounded-full bg-action-subtle text-action-text"><ShieldCheck className="size-5" aria-hidden /></span><span className="text-xs font-medium leading-tight">Platform admin</span></Link>}</div></section>}
         </div>
       </DrawerContent>
     </Drawer>

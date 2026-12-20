@@ -18,5 +18,5 @@ async function Gate({ children }: { children: React.ReactNode }) {
   if (result.status === "redirect") redirect(result.to);
   if (result.status === "locked") redirect("/login?reason=locked&next=%2Fcompany");
   if (result.status === "error") return <div className="grid h-dvh place-items-center p-6"><EmptyState title="The workspace could not be loaded" body={result.message} /></div>;
-  return <CompanyShell data={result.data}>{children}</CompanyShell>;
+  return <CompanyShell data={result.data} platformAdmin={result.platformAdmin}>{children}</CompanyShell>;
 }

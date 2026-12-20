@@ -4,13 +4,14 @@ import { cookies, headers } from "next/headers";
 import { HttpError } from "./auth-session";
 import { context } from "./context";
 import { suiteAction } from "./suite";
+import { isPlatformAdminSession } from "./platform";
 import type { SuiteApps } from "@/prototype/suite/client";
 
 /** The active organisation, remembered by the browser. It is only a hint: `context()` checks membership on every request. */
 export const ORGANISATION_COOKIE = "vardren_org";
 
 export type CompanyLoad =
-  | { status: "ok"; data: SuiteApps }
+  | { status: "ok"; data: SuiteApps; platformAdmin: boolean }
   | { status: "locked" }
   | { status: "redirect"; to: string }
   | { status: "error"; message: string };
@@ -27,7 +28,7 @@ export const loadCompany = cache(async (): Promise<CompanyLoad> => {
   try {
     const ctx = await context(requestHeaders, hint && /^[0-9a-f-]{36}$/i.test(hint) ? hint : undefined);
     const data = (await suiteAction(ctx, "suite.apps", null)) as SuiteApps;
-    return { status: "ok", data };
+    return { status: "ok", data, platformAdmin: await isPlatformAdminSession(requestHeaders) };
   } catch (error) {
     if (error instanceof HttpError) {
       const code = (error.details as { code?: string } | undefined)?.code;

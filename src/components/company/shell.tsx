@@ -27,9 +27,9 @@ import { CompanySearch } from "./search";
 import { AnnouncementBanners } from "./announcements";
 
 /** The company workspace frame. The server has already authenticated the person and chosen their organisation; this renders what they may open. */
-export function CompanyShell({ data, children }: { data: SuiteApps; children: React.ReactNode }) {
+export function CompanyShell({ data, platformAdmin, children }: { data: SuiteApps; platformAdmin: boolean; children: React.ReactNode }) {
   return (
-    <CompanyProvider data={data}>
+    <CompanyProvider data={data} platformAdmin={platformAdmin}>
       <VardrenStore>
         <Frame>{children}</Frame>
         <Toaster />
