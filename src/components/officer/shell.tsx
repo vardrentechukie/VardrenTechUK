@@ -36,7 +36,7 @@ export function OfficerShell({ organisation, links, children, onSignOut }: { org
     ...(messages ? [{ key: "communications", label: "Messages", Icon: MessagesSquare, href: "/officer/chat" }] : []),
     { key: "workplace", label: "Profile", Icon: UserRound, href: "/officer/profile" },
   ];
-  const rail: RailEntry[] = tabs.map((tab) => ({ ...tab, current: activeHref === tab.href || activeHref.startsWith(`${tab.href}/`) }));
+  const rail = tabs.map((tab) => ({ ...tab, current: activeHref === tab.href || activeHref.startsWith(`${tab.href}/`) })) satisfies RailEntry[];
   const current = (href: string) => rail.some((entry) => entry.href === href && entry.current);
   const place = path === "/company/notifications" ? "Notifications" : path === "/company/profile" ? "Profile" : rail.find((entry) => entry.current)?.label ?? "Today";
   const reportOptions: (Omit<Shortcut, "href"> & { href: string | null })[] = [
