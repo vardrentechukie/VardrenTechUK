@@ -6,7 +6,7 @@ import { when, type Loaded } from "./api";
 import type { AuditRow } from "./types";
 
 export function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "warning" }) {
-  return <div className="soft-card p-4"><p className="text-xs text-fg-muted">{label}</p><p className={cn("mt-1 text-2xl font-semibold tabular tracking-tight", tone === "warning" && "text-warning-text")}>{typeof value === "number" ? value.toLocaleString("en-GB") : value}</p></div>;
+  return <div className="flex min-h-32 flex-col justify-between rounded-[24px] bg-surface-raised p-5 shadow-xs"><p className="text-sm font-medium">{label}</p><p className={cn("text-[2.25rem] font-medium leading-none tabular tracking-[-0.04em]", tone === "warning" && "text-warning-text")}>{typeof value === "number" ? value.toLocaleString("en-GB") : value}</p></div>;
 }
 
 /** Shows loading and failure states for a page, and the page itself once data has arrived. */
@@ -19,7 +19,7 @@ export function Async<T>({ state, children }: { state: Loaded<T>; children: (dat
     {status !== 404 && <Button className="w-fit" onClick={state.reload}>Retry</Button>}</div>;
 }
 
-export const Panel = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("overflow-hidden rounded-xl border border-border bg-surface", className)}>{children}</div>;
+export const Panel = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("overflow-hidden rounded-[28px] bg-surface-raised shadow-xs", className)}>{children}</div>;
 export const Empty = ({ children }: { children: React.ReactNode }) => <li className="px-4 py-10 text-center text-sm text-fg-muted list-none">{children}</li>;
 
 const detailText = (detail: Record<string, unknown>) => Object.entries(detail).map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" · ");
