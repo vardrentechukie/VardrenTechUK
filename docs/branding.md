@@ -7,3 +7,11 @@ Vardren is one product with one identity. Every organisation, application, manif
 - **Removed (December 2026):** white-label settings, brand versions and assets, custom logos, colours, fonts and terminology, custom sign-in text, custom domains, branded emails, PDFs and client portal, "Powered by Vardren", the legacy logo and accent setting, and the entitlements for them. White labelling may be reconsidered later; no placeholder remains.
 - **Database:** migration `20261218060000_white_label_archive.sql` copies legacy configuration into `white_label_archive` and deprecates the `tenant_brand_*` tables. Nothing was dropped. Dropping the tables and the stored logo files needs explicit approval.
 - **Kept on purpose:** `tenant_entitlements` (plan and module entitlements) and `tenant_reference_formats` (record numbering, used by `allocate_reference_v2`).
+
+## Transactional emails
+
+All email types share the renderer in `src/server/email-templates.ts`. The original Vardren email wordmark sits on white with an electric-yellow header, black action buttons, neutral detail panels, lavender code panels and explicitly labelled confirmation, warning and priority notices. Organisations appear by name only. Platform emails use the Vardren Technologies sender context.
+
+The layout uses presentation tables, inline styles, a narrow-screen media query and a fixed-width Outlook fallback. Every template also has a plain-text alternative. Keep subjects, links, expiry instructions and access restrictions intact when making visual changes.
+
+Run `node --test tests/email-templates.test.mjs` to check the templates, and `node scripts/preview-emails.mjs` to generate the local preview gallery and individual sample HTML files. Previews contain invented data and never send email. Check real email-client rendering before production release; browser previews are not a substitute for Outlook, Gmail or Apple Mail tests.

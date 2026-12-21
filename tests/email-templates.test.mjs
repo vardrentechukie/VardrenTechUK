@@ -48,3 +48,49 @@ test("emails do not carry record content", () => {
     assert.ok(!/salary|£\d|diagnos|description of/i.test(mail.html), `${id}: no sensitive content`);
   }
 });
+
+test("all templates use the new single-brand, responsive email frame", () => {
+  for (const id of Object.keys(templates)) {
+    const { html, text } = renderTemplate(id, samples[id], brand);
+    assert.match(html, /bgcolor="#FAF101"/, `${id}: electric-yellow header`);
+    assert.match(html, /width="198" height="48"/, `${id}: explicit logo dimensions`);
+    assert.match(html, /<meta name="viewport" content="width=device-width/);
+    assert.match(html, /@media only screen and \(max-width:480px\)/);
+    assert.match(html, /\[if mso\].*width="600"/, `${id}: Outlook width fallback`);
+    assert.match(html, /Built from frontline experience\./);
+    assert.match(text, /Built from frontline experience\./);
+    assert.match(text, /Sent by Acme Security through Vardren\./);
+    assert.doesNotMatch(html, /<script\b|<iframe\b/i);
+    const cta = templates[id](samples[id]).cta;
+    if (cta) {
+      assert.ok(html.includes(`href="${escapeHtml(cta.url)}"`), `${id}: original CTA URL`);
+      assert.ok(html.includes(escapeHtml(cta.label)), `${id}: original CTA label`);
+      assert.ok(text.includes(cta.url), `${id}: plain-text link`);
+    }
+  }
+});
+
+test("platform mail omits the organisation identity in the frame and footer", () => {
+  const mail = renderTemplate("demoRequestReceived", samples.demoRequestReceived, {
+    organizationName: "DO NOT SHOW COMPANY IN FRAME",
+    origin: brand.origin,
+    platform: true,
+  });
+  assert.ok(!mail.html.includes("DO NOT SHOW COMPANY IN FRAME"));
+  assert.ok(!mail.text.includes("DO NOT SHOW COMPANY IN FRAME"));
+  assert.match(mail.html, /Sent by Vardren Technologies\./);
+  assert.match(mail.text, /Sent by Vardren Technologies\./);
+});
+
+test("status notices retain written meaning and account codes use a dedicated panel", () => {
+  assert.match(renderTemplate("accountReady", samples.accountReady, brand).html, /Confirmation/);
+  assert.match(renderTemplate("newDevice", samples.newDevice, brand).html, /Important update/);
+  assert.match(renderTemplate("incidentEscalation", samples.incidentEscalation, brand).html, /Priority notice/);
+  const recovery = renderTemplate("recoveryCode", samples.recoveryCode, brand);
+  assert.match(recovery.html, /Your code/);
+  assert.match(recovery.text, /Code: 482 913/);
+  assert.ok(!recovery.html.includes('href="'));
+  const temporary = renderTemplate("accountCredentials", samples.accountCredentials, brand);
+  assert.match(temporary.html, /Temporary password/);
+  assert.ok(temporary.text.includes(samples.accountCredentials.password));
+});
