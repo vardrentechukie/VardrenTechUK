@@ -33,67 +33,102 @@ type Spec = {
 
 import { brand as vardren } from "../config/brand.ts";
 
-const PRIMARY = vardren.colours.black;
 const INK = vardren.colours.black;
-const MUTED = "#6b7280";
-const TONES: Record<Tone, string> = { default: PRIMARY, success: "#12805C", warning: "#B45309", critical: "#C0262D" };
+const PAPER = vardren.colours.white;
+const YELLOW = vardren.colours.yellow;
+const BORDER = vardren.colours.grey;
+const CANVAS = "#F3F3F3";
+const MUTED = "#525252";
+const TONES: Record<Tone, { accent: string; background: string; label?: string }> = {
+  default: { accent: YELLOW, background: "#F7F7F7" },
+  success: { accent: "#12805C", background: vardren.colours.pastel.mint, label: "Confirmation" },
+  warning: { accent: "#B45309", background: vardren.colours.pastel.peach, label: "Important update" },
+  critical: { accent: "#C0262D", background: "#FDE8E8", label: "Priority notice" },
+};
 
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]!));
 const safeUrl = (value: string) => (/^https?:\/\//i.test(value) ? value : "#");
 const first = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] ?? "";
 const hello = (name?: string | null) => (first(name) ? `Hi ${first(name)},` : "Hello,");
 export const longDate = (value: string | number | Date) => new Date(value).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
-const shortDate = (value: string | number | Date) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
+export const shortDate = (value: string | number | Date) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
 const range = (start: string, end?: string | null) => (!end || end === start ? shortDate(start) : `${shortDate(start)} to ${shortDate(end)}`);
 
-/** Wraps a spec in the Vardren layout. */
+/** Shared, email-client-friendly layout. Organisation names are context, never a separate brand. */
 export function render(spec: Spec, brand: Brand): Rendered {
-  const accent = !spec.tone || spec.tone === "default" ? PRIMARY : TONES[spec.tone];
-  const vardrenLogo = brand.origin ? `${brand.origin}${vardren.assets.emailLogo}` : null;
-  // Every email carries the Vardren identity. The sending organisation appears only by name, as context.
-  const heading = vardrenLogo
-    ? `<img src="${escapeHtml(vardrenLogo)}" alt="${vardren.name}" style="display:block;border:0;height:auto;width:auto;max-width:150px;max-height:60px">`
-    : `<span style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:${PRIMARY}">${vardren.name}</span>`;
-  const poweredBy = `<tr><td align="center" style="padding:18px 8px 0;font-size:12px;color:#7b8194">${vardren.name} &middot; ${escapeHtml(vardren.tagline)}</td></tr>`;
-  const paragraphs = spec.body.map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:${INK}">${escapeHtml(line)}</p>`).join("");
+  const tone = TONES[spec.tone ?? "default"];
+  const logo = brand.origin ? `${brand.origin}${vardren.assets.emailLogo}` : null;
+  const heading = logo
+    ? `<img src="${escapeHtml(logo)}" alt="${vardren.name}" width="198" height="48" style="display:block;width:198px;max-width:100%;height:auto;border:0;outline:none;background-color:${PAPER};color:${INK};font-size:24px;font-weight:700">`
+    : `<span style="font-size:28px;line-height:1.2;font-weight:800;letter-spacing:-1px;color:${INK}">${vardren.name}</span><span style="color:${INK};background-color:${YELLOW};font-size:28px;font-weight:800">.</span>`;
+  const context = brand.platform ? "" : `<p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:${MUTED};font-weight:600;overflow-wrap:anywhere">${escapeHtml(brand.organizationName)}</p>`;
+  const status = tone.label
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr><td bgcolor="${tone.background}" style="background-color:${tone.background};border-left:4px solid ${tone.accent};border-radius:6px;padding:6px 11px;font-size:12px;line-height:1.5;font-weight:700;color:${INK}">${tone.label}</td></tr></table>`
+    : "";
+  const paragraphs = spec.body.map((line) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:${INK};overflow-wrap:anywhere">${escapeHtml(line)}</p>`).join("");
   const details = spec.details?.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;background:#f5f6fa;border-radius:14px"><tbody>${spec.details
-        .map(([label, value], index) => `<tr><td style="padding:${index === 0 ? "14px" : "6px"} 18px ${index === spec.details!.length - 1 ? "14px" : "6px"};font-size:14px;line-height:1.5"><span style="display:block;font-size:12px;color:${MUTED};text-transform:uppercase;letter-spacing:.06em">${escapeHtml(label)}</span><span style="color:${INK};font-weight:600">${escapeHtml(value)}</span></td></tr>`)
-        .join("")}</tbody></table>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${CANVAS}" style="width:100%;margin:4px 0 24px;background-color:${CANVAS};border:1px solid ${BORDER};border-radius:14px;table-layout:fixed"><tbody>${spec.details.map(([label, value], index) => `<tr><td style="padding:14px 18px;${index !== 0 ? `border-top:1px solid ${BORDER};` : ""}font-size:15px;line-height:1.5;word-wrap:break-word;overflow-wrap:anywhere"><p style="margin:0 0 3px;font-size:12px;line-height:1.4;color:${MUTED};font-weight:600">${escapeHtml(label)}</p><p style="margin:0;color:${INK};font-weight:700">${escapeHtml(value)}</p></td></tr>`).join("")}</tbody></table>`
     : "";
   const code = spec.code
-    ? `<p style="margin:6px 0 22px;text-align:center"><span style="display:inline-block;background:#f5f6fa;border-radius:14px;padding:14px 26px;font:700 ${spec.codeCompact ? "20px" : "28px"}/1.2 'Courier New',monospace;letter-spacing:${spec.codeCompact ? ".06em" : ".28em"};word-break:break-all;color:${INK}">${escapeHtml(spec.code)}</span></p>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${vardren.colours.pastel.lavender}" style="width:100%;margin:4px 0 24px;background-color:${vardren.colours.pastel.lavender};border-radius:14px;table-layout:fixed"><tr><td align="center" style="padding:18px 14px;color:${INK}"><p style="margin:0 0 8px;font-size:12px;line-height:1.5;font-weight:700">${spec.codeCompact ? "Temporary password" : "Your code"}</p><p style="margin:0;font-family:'Courier New',monospace;font-size:${spec.codeCompact ? "20px" : "30px"};line-height:1.4;font-weight:700;letter-spacing:${spec.codeCompact ? ".04em" : ".18em"};word-break:break-all">${escapeHtml(spec.code)}</p></td></tr></table>`
     : "";
-  const button = spec.cta
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tbody><tr><td style="border-radius:999px;background:${accent}"><a href="${escapeHtml(safeUrl(spec.cta.url))}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:${accent};color:#ffffff;font-size:15px;font-weight:700;text-decoration:none">${escapeHtml(spec.cta.label)}</a></td></tr></tbody></table>
-<p style="margin:0 0 18px;font-size:12px;line-height:1.6;color:${MUTED}">If the button does not work, copy this link into your browser:<br><span style="word-break:break-all;color:${accent}">${escapeHtml(safeUrl(spec.cta.url))}</span></p>`
+  const ctaUrl = spec.cta ? safeUrl(spec.cta.url) : null;
+  // Solid button colours match the website. The padding on the table cell is an Outlook fallback.
+  const button = spec.cta && ctaUrl
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;max-width:100%"><tbody><tr><td align="center" bgcolor="${INK}" style="background-color:${INK};border-radius:999px;mso-padding-alt:15px 26px"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:15px 26px;mso-padding-alt:0;border-radius:999px;background-color:${INK};color:${PAPER};font-size:15px;line-height:1.4;font-weight:700;text-decoration:none;word-wrap:break-word">${escapeHtml(spec.cta.label)}</a></td></tr></tbody></table>
+<p style="margin:0 0 22px;font-size:12px;line-height:1.6;color:${MUTED}">If the button does not work, copy this link into your browser:<br><span style="color:${INK};word-break:break-all;word-wrap:break-word">${escapeHtml(ctaUrl)}</span></p>`
     : "";
-  const notes = (spec.note ?? []).map((line) => `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:${MUTED}">${escapeHtml(line)}</p>`).join("");
+  const notes = spec.note?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${tone.background}" style="width:100%;background-color:${tone.background};border-radius:10px;table-layout:fixed"><tbody><tr><td style="padding:14px 16px;border-left:4px solid ${tone.accent};font-size:13px;line-height:1.6;color:${INK};overflow-wrap:anywhere">${spec.note.map((line, index) => `<p style="margin:0 0 ${index === spec.note!.length - 1 ? "0" : "8px"}">${escapeHtml(line)}</p>`).join("")}</td></tr></tbody></table>`
+    : "";
+  const sender = brand.platform ? `Sent by ${vardren.company}.` : `Sent by ${brand.organizationName} through Vardren.`;
   const html = `<!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(spec.subject)}</title></head>
-<body style="margin:0;padding:0;background:#f4f4f4;-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(spec.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4"><tbody><tr><td align="center" style="padding:28px 14px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:Arial,Helvetica,sans-serif"><tbody>
-<tr><td style="padding:0 6px 18px" align="left">${heading}</td></tr>
-<tr><td style="background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 6px 24px rgba(60,72,120,.10)">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody>
-<tr><td style="height:6px;background:${accent};font-size:0;line-height:0">&nbsp;</td></tr>
-<tr><td style="padding:34px 34px 14px">
-${brand.platform ? "" : `<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${accent}">${escapeHtml(brand.organizationName)}</p>`}
-<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;letter-spacing:-.02em;color:${INK}">${escapeHtml(spec.title)}</h1>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<title>${escapeHtml(spec.subject)}</title>
+<style>
+  @media only screen and (max-width:480px) {
+    .email-outer { padding:16px 10px !important; }
+    .email-header { padding:20px !important; }
+    .email-content { padding:24px 20px !important; }
+    .email-title { font-size:26px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:${CANVAS};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;font-family:Arial,Helvetica,sans-serif">
+<div style="display:none!important;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px">${escapeHtml(spec.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${CANVAS}" style="width:100%;background-color:${CANVAS};border-collapse:collapse"><tbody><tr><td class="email-outer" align="center" style="padding:32px 14px">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif"><tbody>
+<tr><td bgcolor="${PAPER}" style="background-color:${PAPER};border:1px solid ${BORDER};border-radius:20px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tbody>
+<tr><td bgcolor="${YELLOW}" style="height:7px;background-color:${YELLOW};font-size:0;line-height:0;border-radius:19px 19px 0 0">&nbsp;</td></tr>
+<tr><td class="email-header" align="left" bgcolor="${PAPER}" style="padding:24px 32px 20px;background-color:${PAPER};border-bottom:1px solid ${BORDER}">${heading}</td></tr>
+<tr><td class="email-content" style="padding:30px 32px">
+${context}${status}
+<h1 class="email-title" style="margin:0 0 20px;font-size:30px;line-height:1.2;letter-spacing:-.6px;color:${INK};overflow-wrap:anywhere">${escapeHtml(spec.title)}</h1>
 ${paragraphs}${details}${code}${button}${notes}
 </td></tr>
-<tr><td style="padding:0 34px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tbody><tr><td style="border-top:1px solid #e6e8f0;padding-top:16px;font-size:12px;line-height:1.6;color:${MUTED}">This message was sent by ${escapeHtml(brand.organizationName)}. Emails never contain the details of incidents, statements or personal records. Sign in to see those.</td></tr></tbody></table></td></tr>
-</tbody></table></td></tr>
-${poweredBy}
-</tbody></table></td></tr></tbody></table></body></html>`;
-  const lines = [(brand.platform ? vardren.name : brand.organizationName).toUpperCase(), "", spec.title, "", ...spec.body, ""];
+</tbody></table>
+</td></tr>
+<tr><td align="center" style="padding:22px 12px 0;color:${MUTED};font-size:12px;line-height:1.6">
+<p style="margin:0 0 5px;font-weight:700;color:${INK}">${escapeHtml(vardren.company)}</p>
+<p style="margin:0 0 12px">${escapeHtml(vardren.tagline)}</p>
+<p style="margin:0;overflow-wrap:anywhere">${escapeHtml(sender)}</p>
+</td></tr>
+</tbody></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></tbody></table>
+</body>
+</html>`;
+  const lines = [vardren.name.toUpperCase(), ...(brand.platform ? [] : [brand.organizationName]), "", spec.title, "", ...spec.body, ""];
   if (spec.details?.length) lines.push(...spec.details.map(([label, value]) => `${label}: ${value}`), "");
-  if (spec.code) lines.push(`Code: ${spec.code}`, "");
+  if (spec.code) lines.push(`${spec.codeCompact ? "Temporary password" : "Code"}: ${spec.code}`, "");
   if (spec.cta) lines.push(`${spec.cta.label}: ${safeUrl(spec.cta.url)}`, "");
   if (spec.note?.length) lines.push(...spec.note, "");
-  lines.push(`Emails never contain the details of incidents, statements or personal records. ${vardren.name}: ${vardren.tagline}`);
+  lines.push(vardren.company, vardren.tagline, sender);
   return { subject: spec.subject, html, text: lines.join("\n") };
 }
 
