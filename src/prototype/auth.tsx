@@ -65,6 +65,7 @@ export function AuthFlow() {
     // Administrators of a company that has not finished setup go straight to company onboarding.
     // Everyone else is refused by the server and goes to the workspace as usual.
     if (dataSource === "api") {
+      if (s.frontline) { window.location.replace("/officer/home"); return; }
       void loadLaunchChecklist().then((list) => s.setSurface(list.items.find((item) => item.id === "setup")?.done ? "hub" : "onboarding")).catch(() => s.setSurface("hub"));
       return;
     }

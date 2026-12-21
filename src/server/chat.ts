@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HttpError } from "./auth-session";
 import { can, requireCapability, audit, type Context } from "./context";
 import { createHash, randomBytes } from "node:crypto";
+import { isFrontlineAccount } from "@/domain/frontline-access";
 import { roles, type RoleId } from "@/config/roles";
 import { requireStepUp } from "./secure-access";
 import { sendPush } from "./push";
@@ -36,11 +37,18 @@ async function staffReader(ctx: Context, channel: ChatChannelRow): Promise<Staff
   return { isMember, memberRole, supervisor: can(ctx, "ops.supervise"), command: can(ctx, "command"), permittedSites: ctx.sites.map((site) => site.id) };
 }
 
+async function ownIncidentRefs(ctx: Context): Promise<Set<string>> {
+  const { data, error } = await dbOf(ctx).from("incidents").select("reference,site_id").eq("organization_id", ctx.organization.id).eq("reported_by", ctx.user.id);
+  fail(error);
+  return new Set(((data ?? []) as { reference: string; site_id: string }[]).filter((row) => ctx.sites.some((site) => site.id === row.site_id)).map((row) => row.reference));
+}
+
 export async function readableChannel(ctx: Context, channelId: string) {
   const { data, error } = await dbOf(ctx).from("chat_channels").select("*").eq("id", channelId).eq("organization_id", ctx.organization.id).maybeSingle();
   fail(error);
   const channel = data as ChatChannelRow | null;
   if (!channel) throw new HttpError(404, "Channel not found.");
+  if (ctx.frontline && channel.kind === "incident" && !(await ownIncidentRefs(ctx)).has((channel as ChatChannelRow & { incident_ref: string }).incident_ref)) throw new HttpError(404, "Channel not found.");
   const reader = await staffReader(ctx, channel);
   if (!staffMayRead(channel, reader)) throw new HttpError(403, "This channel is restricted.");
   return { channel, reader };
@@ -57,9 +65,16 @@ export async function audienceOf(db: Db, organizationId: string, channel: ChatCh
     for (const row of (data ?? []) as { user_id: string }[]) out.add(row.user_id);
     if (channel.kind !== "client") return [...out];
   }
-  const { data, error } = await db.from("organization_members").select("user_id,role,site_ids").eq("organization_id", organizationId).eq("disabled", false);
+  const { data, error } = await db.from("organization_members").select("user_id,role,role_id,site_ids").eq("organization_id", organizationId).eq("disabled", false);
   fail(error);
-  for (const member of (data ?? []) as { user_id: string; role: string; site_ids: string[] | null }[]) {
+  let incidentReporter: { reported_by: string; site_id: string } | null = null;
+  if (channel.kind === "incident") {
+    const { data: incident, error: incidentError } = await db.from("incidents").select("reported_by,site_id").eq("organization_id", organizationId).eq("reference", (channel as ChatChannelRow & { incident_ref: string }).incident_ref).maybeSingle();
+    fail(incidentError);
+    incidentReporter = incident;
+  }
+  for (const member of (data ?? []) as { user_id: string; role: string; role_id?: string; site_ids: string[] | null }[]) {
+    if (channel.kind === "incident" && isFrontlineAccount(member.role, member.role_id) && (!incidentReporter || incidentReporter.reported_by !== member.user_id || (member.site_ids?.length && !member.site_ids.includes(incidentReporter.site_id)))) continue;
     const ok = channel.access === "members" ? leadRoles.includes(member.role)
       : (!channel.restricted || leadRoles.includes(member.role)) && (channel.access !== "site" || !member.site_ids?.length || (channel.site_id !== null && member.site_ids.includes(channel.site_id)));
     if (ok) out.add(member.user_id);
@@ -233,10 +248,11 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
     case "chat.openIncident": {
       const body = z.object({ ref: z.string().trim().min(1).max(80) }).parse(input);
       requireCapability(ctx, "ops.core");
+      if (ctx.frontline && !(await ownIncidentRefs(ctx)).has(body.ref)) throw new HttpError(404, "Incident not found.");
       const { data: found, error } = await db.from("chat_channels").select("*").eq("organization_id", ctx.organization.id).eq("kind", "incident").eq("incident_ref", body.ref).maybeSingle();
       fail(error);
       if (found) { await readableChannel(ctx, (found as ChatChannelRow).id); return { channelId: (found as ChatChannelRow).id }; }
-      const { data: incident, error: incidentError } = await db.from("operational_records").select("reference").eq("organization_id", ctx.organization.id).eq("record_type", "incidents").eq("reference", body.ref).maybeSingle();
+      const { data: incident, error: incidentError } = ctx.frontline ? { data: { reference: body.ref }, error: null } : await db.from("operational_records").select("reference").eq("organization_id", ctx.organization.id).eq("record_type", "incidents").eq("reference", body.ref).maybeSingle();
       fail(incidentError);
       if (!incident) throw new HttpError(404, "Incident not found.");
       const { data: created, error: createError } = await db.from("chat_channels").insert({ organization_id: ctx.organization.id, kind: "incident", access: "organisation", posting: "all", name: `Incident ${body.ref}`, incident_ref: body.ref, restricted: false, created_by: ctx.user.id }).select("id").maybeSingle();
@@ -373,7 +389,9 @@ export async function chatAction(ctx: Context, action: string, input: unknown): 
         const names = new Map(((profiles ?? []) as { id: string; full_name: string | null }[]).map((row) => [row.id, row.full_name || "Vardren user"]));
         for (const row of (peers ?? []) as { channel_id: string; user_id: string }[]) peerName.set(row.channel_id, names.get(row.user_id) ?? "Vardren user");
       }
+      const ownRefs = ctx.frontline ? await ownIncidentRefs(ctx) : null;
       return ((channels ?? []) as (ChatChannelRow & { incident_ref: string | null })[])
+        .filter((channel) => !ownRefs || channel.kind !== "incident" || (channel.incident_ref !== null && ownRefs.has(channel.incident_ref)))
         .filter((channel) => staffMayRead(channel, { ...base, isMember: memberOf.has(channel.id), memberRole: memberOf.get(channel.id) }))
         .map((channel) => {
           const readSeq = readAt.get(channel.id) ?? 0;

@@ -26,5 +26,6 @@ export function applyWorkspaceSession(s: Store, result: LoginResult) {
   s.replaceIncidents(result.incidents);
   s.setEvidence(result.evidence);
   s.setBackendIdentity(`${result.officer.organisationId}/${result.officer.id}`);
+  s.setFrontline(result.officer.frontline === true);
   s.setBackendUser(result.officer.name);
 }

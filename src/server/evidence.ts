@@ -23,6 +23,7 @@ export function evidenceFrom(row: Row, custody: Evidence["custody"] = [], shares
 
 export function assertEvidenceAccess(ctx: Context, item: Row) {
   requireCapability(ctx, "evidence");
+  if(ctx.frontline&&item.owner_id!==ctx.user.id)throw new HttpError(404,"Evidence item not found.");
   if(ctx.settings.disabledApps.includes("evidence"))throw new HttpError(403,"Evidence is disabled.");
   if(item.site_id&&!ctx.sites.some((site)=>site.id===item.site_id))throw new HttpError(403,"This site is restricted.");
   if (item.categories.includes("Medical") && !can(ctx, "medical.firstaid") && !can(ctx, "medical.clinical")) throw new HttpError(403,"This evidence contains restricted medical information.");
@@ -55,7 +56,7 @@ export async function evidenceList(ctx: Context) {
     if ((batch ?? []).length < 500) break;
     if (page >= 100) throw new Error("There is too much evidence to list at once.");
   }
-  return data.filter((row) => (!row.site_id||ctx.sites.some((site)=>site.id===row.site_id))&&(!row.categories.includes("Medical") || can(ctx,"medical.firstaid") || can(ctx,"medical.clinical"))).map((row) => evidenceFrom(row));
+  return data.filter((row) => (!ctx.frontline||row.owner_id===ctx.user.id)&&(!row.site_id||ctx.sites.some((site)=>site.id===row.site_id))&&(!row.categories.includes("Medical") || can(ctx,"medical.firstaid") || can(ctx,"medical.clinical"))).map((row) => evidenceFrom(row));
 }
 
 export async function createEvidence(ctx: Context, input: { file: File; title: string; kind: Evidence["kind"]; siteId: string; incident?: string; categories: string[]; source?:"external-link"; derivedFrom?: string; processing?: string[] }) {
@@ -70,7 +71,7 @@ export async function createEvidence(ctx: Context, input: { file: File; title: s
   let incidentId: string | null = null;
   if (input.incident) {
     const { data } = await ctx.db.from("incidents").select("id,category,reported_by,site_id").eq("organization_id",ctx.organization.id).eq("reference",input.incident).maybeSingle();
-    if (!data || !ctx.sites.some((site)=>site.id===data.site_id) || (ctx.settings.restrictedCategories.includes(data.category) && data.reported_by !== ctx.user.id && !can(ctx,"ops.supervise"))) throw new HttpError(404,"Incident reference not found.");
+    if (!data || (ctx.frontline&&data.reported_by!==ctx.user.id) || !ctx.sites.some((site)=>site.id===data.site_id) || (ctx.settings.restrictedCategories.includes(data.category) && data.reported_by !== ctx.user.id && !can(ctx,"ops.supervise"))) throw new HttpError(404,"Incident reference not found.");
     incidentId = data.id;
   }
   const path = ctx.organization.id + "/" + ctx.user.id + "/" + crypto.randomUUID() + "-" + file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
@@ -135,7 +136,7 @@ export async function evidenceAction(ctx: Context, action: string, input: unknow
       const tags=z.object({incident:reference,categories:z.array(z.string().min(1).max(80)).max(20)}).parse(body);
       if (tags.categories.includes("Medical") && !can(ctx,"medical.firstaid") && !can(ctx,"medical.clinical")) throw new HttpError(403,"Medical evidence permission is required.");
       const {data:incident}=await ctx.db.from("incidents").select("id,category,reported_by,site_id").eq("organization_id",ctx.organization.id).eq("reference",tags.incident).maybeSingle();
-      if (!incident || !ctx.sites.some((site)=>site.id===incident.site_id) || (ctx.settings.restrictedCategories.includes(incident.category) && incident.reported_by!==ctx.user.id && !can(ctx,"ops.supervise"))) throw new HttpError(404,"Incident reference not found.");
+      if (!incident || (ctx.frontline&&incident.reported_by!==ctx.user.id) || !ctx.sites.some((site)=>site.id===incident.site_id) || (ctx.settings.restrictedCategories.includes(incident.category) && incident.reported_by!==ctx.user.id && !can(ctx,"ops.supervise"))) throw new HttpError(404,"Incident reference not found.");
       const {data,error}=await ctx.db.from("evidence_items").update({incident_id:incident.id,categories:tags.categories,retention:retention(ctx,tags.categories),metadata:{...(item.metadata as object),incident_ref:tags.incident}}).eq("id",item.id).eq("organization_id",ctx.organization.id).select("*").single();
       if (error || !data) throw new Error("Could not tag evidence.");
       await custody(ctx,item,"Tagged to " + tags.incident); return evidenceFrom(data);

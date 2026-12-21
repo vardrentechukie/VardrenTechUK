@@ -4,6 +4,7 @@ import { z } from "zod";
 import { apps, appById, moduleOf, modules, planIncludes } from "@/config/suite/apps";
 import { collections, collectionById } from "@/config/suite/collections";
 import type { Collection, Field } from "@/config/suite/types";
+import { frontlineAppAllowed, frontlineSectionAllowed, frontlineCollectionAllowed, frontlineCollectionScope, frontlineCollectionCanCreate, frontlineSuiteActionAllowed } from "@/domain/frontline-access";
 import type { Capability } from "@/config/roles";
 import { can, audit, requireCapability, type Context } from "./context";
 import { HttpError } from "./auth-session";
@@ -66,7 +67,7 @@ export async function entitledApps(ctx: Context): Promise<Set<string>> {
 
 export const appVisible = (ctx: Context, appId: string, entitled: Set<string>) => {
   const app = appById(appId);
-  if (!app || !entitled.has(app.id)) return false;
+  if (!app || !entitled.has(app.id) || (ctx.frontline && !frontlineAppAllowed(app.id))) return false;
   if (app.id === "workplace") return true;
   return !app.needs.length || anyCap(ctx, app.needs);
 };
@@ -83,6 +84,12 @@ const siteOk = (ctx: Context, siteId: string | null) => !siteId || ctx.officer.r
 
 function readable(ctx: Context, col: Collection, row: Pick<RecordRow, "employee_id" | "site_id" | "owner_id" | "created_by"> & { status?: string }, me: EmployeeRow | null) {
   if (!siteOk(ctx, row.site_id)) return false;
+  if (ctx.frontline) {
+    const scope = frontlineCollectionScope(col.id);
+    if (scope === "denied") return false;
+    if (scope === "published") return row.status === "published";
+    if (!me || row.employee_id !== me.id) return false;
+  }
   if (anyCap(ctx, col.read)) return true;
   // A manager's draft assessment and rating belong to the manager until the review is completed; the employee sees their own review through its own page before then.
   if (col.id === "performance-reviews" && row.status !== undefined && !isReleased(row.status)) return false;
@@ -90,11 +97,11 @@ function readable(ctx: Context, col: Collection, row: Pick<RecordRow, "employee_
   if (col.selfCreate && row.created_by === ctx.user.id) return true;
   return false;
 }
-const writable = (ctx: Context, col: Collection) => anyCap(ctx, col.write);
+const writable = (ctx: Context, col: Collection) => !ctx.frontline && anyCap(ctx, col.write);
 
-function requireCollection(id: string, _ctx: Context, entitled: Set<string>) {
+function requireCollection(id: string, ctx: Context, entitled: Set<string>) {
   const col = collectionById(id);
-  if (!col || !entitled.has(col.app)) throw new HttpError(404, "Not found.");
+  if (!col || !entitled.has(col.app) || (ctx.frontline && !frontlineCollectionAllowed(id))) throw new HttpError(404, "Not found.");
   return col;
 }
 
@@ -194,19 +201,20 @@ async function list(ctx: Context, raw: unknown) {
   const entitled = await entitledApps(ctx);
   const col = requireCollection(input.collection, ctx, entitled);
   const me = await myEmployee(ctx);
-  const full = anyCap(ctx, col.read);
+  const full = ctx.frontline ? frontlineCollectionScope(col.id) === "published" : anyCap(ctx, col.read);
   if (!full && !(col.self && me) && !col.selfCreate) throw new HttpError(403, "Your account does not have permission to view these records.");
   let query = dbOf(ctx).from("suite_records").select("*").eq("organization_id", ctx.organization.id).eq("collection", col.id).order("created_at", { ascending: false }).limit(input.limit);
   if (input.status?.length) query = query.in("status", input.status);
   if (input.employeeId) query = query.eq("employee_id", input.employeeId);
   if (input.siteId) query = query.eq("site_id", input.siteId);
-  if (!full) query = col.self && me ? query.or(`employee_id.eq.${me.id},created_by.eq.${ctx.user.id}`) : query.eq("created_by", ctx.user.id);
+  if (ctx.frontline && full) query = query.eq("status", "published");
+  if (!full) query = ctx.frontline && me ? query.eq("employee_id", me.id) : col.self && me ? query.or(`employee_id.eq.${me.id},created_by.eq.${ctx.user.id}`) : query.eq("created_by", ctx.user.id);
   const { data, error } = await query;
   fail(error, "Records could not be loaded.");
   const q = input.q?.toLowerCase();
   const rows = ((data ?? []) as RecordRow[]).filter((row) => readable(ctx, col, row, me) && (full || col.id !== "shifts" || !isDraft(row.data)) && (!q || JSON.stringify(row.data).toLowerCase().includes(q) || row.reference.toLowerCase().includes(q)));
   const people = await employeeNames(ctx, rows.map((row) => row.employee_id));
-  return { collection: col.id, rows: rows.map((row) => ({ ...payload(col, row), employeeName: row.employee_id ? people.get(row.employee_id) ?? null : null, siteName: ctx.sites.find((site: { id: string; name: string }) => site.id === row.site_id)?.name ?? null })), canWrite: writable(ctx, col), canCreate: writable(ctx, col) || (!!col.selfCreate && !!me) };
+  return { collection: col.id, rows: rows.map((row) => ({ ...payload(col, row), employeeName: row.employee_id ? people.get(row.employee_id) ?? null : null, siteName: ctx.sites.find((site: { id: string; name: string }) => site.id === row.site_id)?.name ?? null })), canWrite: writable(ctx, col), canCreate: writable(ctx, col) || (!!col.selfCreate && !!me && (!ctx.frontline || frontlineCollectionCanCreate(col.id))) };
 }
 
 async function employeeNames(ctx: Context, ids: (string | null)[]) {
@@ -229,6 +237,7 @@ async function create(ctx: Context, raw: unknown) {
   let employeeId = input.employeeId ?? null;
   const own = !writable(ctx, col);
   if (own) {
+    if (ctx.frontline && !frontlineCollectionCanCreate(col.id)) throw new HttpError(403, "This record is managed by your company.");
     if (!col.selfCreate || !me) throw new HttpError(403, "Your account does not have permission to create this record.");
     employeeId = me.id;
   }
@@ -263,7 +272,7 @@ async function update(ctx: Context, raw: unknown) {
   const row = await loadRow(ctx, input.id);
   const col = requireCollection(row.collection, ctx, entitled);
   const me = await myEmployee(ctx);
-  if (!readable(ctx, col, row, me)) throw new HttpError(404, "Not found.");
+  if (!readable(ctx, col, row, me) || (ctx.frontline && col.id === "shifts" && isDraft(row.data))) throw new HttpError(404, "Not found.");
   if (!writable(ctx, col)) throw new HttpError(403, "Your account does not have permission to change this record.");
   if (col.locked?.includes(row.status)) throw new HttpError(409, "This record is locked. Create a new version or change its status instead.");
   if (row.version !== input.version) throw new HttpError(409, "Someone else changed this record. Reload it and try again.");
@@ -288,12 +297,12 @@ async function transition(ctx: Context, raw: unknown) {
   const row = await loadRow(ctx, input.id);
   const col = requireCollection(row.collection, ctx, entitled);
   const me = await myEmployee(ctx);
-  if (!readable(ctx, col, row, me)) throw new HttpError(404, "Not found.");
+  if (!readable(ctx, col, row, me) || (ctx.frontline && col.id === "shifts" && isDraft(row.data))) throw new HttpError(404, "Not found.");
   const move = col.transitions?.find((item) => item.from.includes(row.status) && item.to === input.to);
   if (!move) throw new HttpError(409, "That change is not allowed from the current status.");
   const allowed = move.caps ? anyCap(ctx, move.caps) : writable(ctx, col);
   const ownCancel = input.to === "cancelled" && !!col.self && !!me && row.employee_id === me.id && row.status === "submitted";
-  if (!allowed && !ownCancel) throw new HttpError(403, "Your account does not have permission to make this change.");
+  if ((ctx.frontline || !allowed) && !ownCancel) throw new HttpError(403, "Your account does not have permission to make this change.");
   // Nobody approves or signs off their own record.
   if (!ownCancel && me && row.employee_id === me.id && ["hr", "payroll", "case"].includes(col.sensitivity) && ctx.officer.role !== "admin") throw new HttpError(403, "You cannot make this change to your own record.");
   if (move.note && !input.note) throw new HttpError(400, "Add a reason for this change.");
@@ -313,11 +322,11 @@ async function get(ctx: Context, raw: unknown) {
   const row = await loadRow(ctx, id);
   const col = requireCollection(row.collection, ctx, entitled);
   const me = await myEmployee(ctx);
-  if (!readable(ctx, col, row, me)) throw new HttpError(404, "Not found.");
+  if (!readable(ctx, col, row, me) || (ctx.frontline && col.id === "shifts" && isDraft(row.data))) throw new HttpError(404, "Not found.");
   const { data: history } = await dbOf(ctx).from("suite_record_history").select("version, status, data, note, changed_at, changed_by").eq("organization_id", ctx.organization.id).eq("record_id", id).order("version", { ascending: false }).limit(100);
   const people = await employeeNames(ctx, [row.employee_id]);
   if (anyCap(ctx, col.read)) await audit(ctx, `${col.label} viewed`, `suite:${col.id}`, row.reference).catch(() => undefined);
-  return { ...payload(col, row), employeeName: row.employee_id ? people.get(row.employee_id) ?? null : null, history: history ?? [], canWrite: writable(ctx, col) && !col.locked?.includes(row.status) };
+  return { ...payload(col, row), employeeName: row.employee_id ? people.get(row.employee_id) ?? null : null, history: ctx.frontline && frontlineCollectionScope(col.id) === "published" ? [] : history ?? [], canWrite: writable(ctx, col) && !col.locked?.includes(row.status) };
 }
 
 // ------------------------------------------------------------------ business rules
@@ -1461,12 +1470,13 @@ async function appsList(ctx: Context) {
   const visible = apps.filter((app) => appVisible(ctx, app.id, entitled)).map((app) => ({
     ...app,
     nav: app.nav.filter((item) => {
+      if (ctx.frontline && !frontlineSectionAllowed(app.id, item.id)) return false;
       if (item.needs && !anyCap(ctx, item.needs)) return false;
       if (item.kind === "collection") { const col = collectionById(item.collection); return !!col && (anyCap(ctx, col.read) || (!!col.self && !!me) || (!!col.selfCreate && !!me)); }
       return true;
-    }),
+    }).map((item) => ctx.frontline && app.id === "operations" && item.id === "notebook" ? { ...item, hidden: false, redirect: undefined } : item),
   })).filter((app) => app.nav.length > 0);
-  return { apps: visible, employee: me ? directory(me) : null, organization: { id: ctx.organization.id, name: ctx.organization.name, slug: (ctx.organization as { slug?: string }).slug ?? null }, user: { id: ctx.user.id, name: ctx.officer.name, role: ctx.officer.roleId, theo: can(ctx, "ai.theo") }, sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })) };
+  return { apps: visible, employee: me ? directory(me) : null, organization: { id: ctx.organization.id, name: ctx.organization.name, slug: (ctx.organization as { slug?: string }).slug ?? null }, user: { id: ctx.user.id, name: ctx.officer.name, role: ctx.officer.roleId, theo: can(ctx, "ai.theo"), frontline: ctx.frontline }, sites: ctx.sites.map((site: { id: string; name: string }) => ({ id: site.id, name: site.name })) };
 }
 
 /**
@@ -1585,6 +1595,7 @@ async function setApp(ctx: Context, raw: unknown) {
 
 // ------------------------------------------------------------------ dispatcher
 export async function suiteAction(ctx: Context, action: string, input: unknown): Promise<unknown> {
+  if (ctx.frontline && !frontlineSuiteActionAllowed(action)) throw new HttpError(403, "This feature is reserved for authorised management roles.");
   switch (action) {
     case "suite.apps": return appsList(ctx);
     case "announcements.list": return activeAnnouncements(ctx);

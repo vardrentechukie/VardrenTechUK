@@ -139,7 +139,7 @@ export const collections: Collection[] = [
     title: ["date"], columns: ["date", "clockIn", "clockOut", "breakMinutes", "shiftRef"],
     fields: [date("date", "Date", true), when("clockIn", "Clocked in"), when("clockOut", "Clocked out"), num("breakMinutes", "Break (minutes)"), text("shiftRef", "Shift reference"), pick("method", "Recorded by", ["Self (app)", "QR code", "Location", "Supervisor", "Manual correction"]), long("notes", "Notes")] },
 
-  { id: "timesheets", app: "workforce", label: "Timesheet", plural: "Timesheets", prefix: "TMS", sensitivity: "standard", read: ["workforce.manage", "payroll.manage"], write: manageWork, self: true, selfCreate: true, employee: "required",
+  { id: "timesheets", app: "workforce", label: "Timesheet", plural: "Timesheets", prefix: "TMS", sensitivity: "standard", read: ["workforce.manage", "payroll.manage"], write: manageWork, self: true, employee: "required",
     statuses: st([["submitted", "Submitted", "warning"], ["approved", "Approved", "success"], ["rejected", "Returned", "critical"]]), initial: "submitted", locked: ["approved"],
     transitions: [tr("submitted", "approved", "Approve", manageWork), tr("submitted", "rejected", "Return", manageWork, true), tr("rejected", "submitted", "Resubmit", manageWork)],
     title: ["periodStart"], columns: ["periodStart", "periodEnd", "hours", "overtimeHours"],
