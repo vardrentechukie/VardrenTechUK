@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Splash } from "@/components/brand/splash";
 import { EmptyState } from "@/components/patterns/states";
+import { OfficerWorkspace } from "@/components/officer/workspace";
 import { CompanyShell } from "@/components/company/shell";
 import { loadCompany } from "@/server/company-session";
 
@@ -18,5 +19,6 @@ async function Gate({ children }: { children: React.ReactNode }) {
   if (result.status === "redirect") redirect(result.to);
   if (result.status === "locked") redirect("/login?reason=locked&next=%2Fcompany");
   if (result.status === "error") return <div className="grid h-dvh place-items-center p-6"><EmptyState title="The workspace could not be loaded" body={result.message} /></div>;
+  if (result.data.user.frontline) return <OfficerWorkspace data={result.data}>{children}</OfficerWorkspace>;
   return <CompanyShell data={result.data} platformAdmin={result.platformAdmin}>{children}</CompanyShell>;
 }

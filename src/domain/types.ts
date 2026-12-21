@@ -11,6 +11,7 @@ export type Officer = {
   capabilities?: string[];
   roleId?:import("@/config/roles").RoleId;
   qualifications?:string[];
+  frontline?: boolean;
 };
 
 export type Site = { id:string;name:string;code:string;region:string;address:string;environment?:string;zones?:string[];jurisdiction?:string;client?:string };

@@ -46,6 +46,7 @@ function useStoreState() {
   const setBackendIdentity=React.useCallback((identity:string | null)=>{activeIdentity.current=identity;setBackendIdentityState(identity);},[]);
   const prepareWorkspace=React.useCallback(()=>{setRecordsReady(false);setLoadError(null);D.channels.splice(0,D.channels.length);},[]);
   const pendingWrites = usePendingWrites();
+  const [frontline, setFrontline] = React.useState(false);
   const [backendUser, setBackendUser] = React.useState<string | null>(null);
   const [portalSection, setPortalSection] = React.useState<PortalSection>("Overview");
   const [roleId, setAuthenticatedRoleId] = React.useState<RoleId>("security-officer");
@@ -75,6 +76,7 @@ function useStoreState() {
   },[]);
   const refreshPreferences=React.useCallback(async()=>{
     const value=await services.admin.preferences();
+    setFrontline(value.officer.frontline === true);
     applyPreferences(value.preferences);setGrantedCapabilities(value.officer.capabilities??[]);
     if(value.officer.roleId)setAuthenticatedRoleId(value.officer.roleId);
     D.ORG.name=value.organizationName;
@@ -285,7 +287,7 @@ function useStoreState() {
     backendIdentity, recordsReady, loadError, retryRecords, prepareWorkspace, flushWrites: flushOperationalWrites, setGrantedCapabilities, setAuthenticatedRoleId, setBackendIdentity,
     preferences,applyPreferences,refreshPreferences,
     pendingWrites, resolveConflict: resolveOperationalConflict,
-    surface, setSurface, backendUser, setBackendUser, portalSection, setPortalSection, roleId, setRoleId, role, envId, setEnvId, env, terms, siteId, setSiteId, site, online, setOnline, duty, setDuty,
+    frontline, setFrontline, surface, setSurface, backendUser, setBackendUser, portalSection, setPortalSection, roleId, setRoleId, role, envId, setEnvId, env, terms, siteId, setSiteId, site, online, setOnline, duty, setDuty,
     disabledApps, setDisabledApps, termOverrides, setTermOverrides, favs, setFavourites, apps, hiddenCount, can, justified, setJustified, jurisdictionBySite, setJurisdictionBySite, jurisdictionFor, jurisdiction,
     stack, screen: stack[stack.length - 1], nav, openApp,
     incidents, setIncidents, replaceIncidents, registers, setRegisters, intel, setIntel, notebook, setNotebook, tasks, setTasks, briefings, setBriefings, patrols, setPatrols, occurrences, setOccurrences, beginOccurrenceRefresh, finishOccurrenceRefresh,

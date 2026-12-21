@@ -66,6 +66,9 @@ function Frame() {
     if (s.surface === "portal" || s.surface === "mobile") go(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device, s.surface, target]);
+  const redirectOfficer = dataSource === "api" && !!s.backendUser && s.frontline && s.surface !== "auth";
+  React.useEffect(() => { if (redirectOfficer) window.location.replace("/officer/home"); }, [redirectOfficer]);
+  if (redirectOfficer) return <Splash message="Opening your officer workspace" />;
   const leave = () => { void services.session.signOut().catch(() => undefined).finally(() => window.location.reload()); };
   return (
     <div className="flex h-dvh flex-col bg-background text-fg">

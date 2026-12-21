@@ -76,7 +76,10 @@ async function clockOut(ctx: Context, raw: unknown) {
   const problem = clockOutProblem(String(open.data.clockIn), at, input.breakMinutes);
   if (problem) throw new HttpError(409, problem);
   const lines = [open.data.notes, input.position ? `Clock-out location ${input.position.lat.toFixed(5)},${input.position.lng.toFixed(5)}${input.position.accuracy ? ` ±${Math.round(input.position.accuracy)}m` : ""}` : null, input.notes].filter(Boolean);
-  return recordPayload(await patchRecord(ctx, open, { status: "completed", data: { ...open.data, clockOut: at, breakMinutes: input.breakMinutes, notes: lines.join("\n") || undefined }, note: "Clocked out" }));
+  const completed = await patchRecord(ctx, open, { status: "completed", data: { ...open.data, clockOut: at, breakMinutes: input.breakMinutes, notes: lines.join("\n") || undefined, automaticTimesheet: true }, note: "Clocked out (timesheet submitted for payroll review)" });
+  const { data: timesheet, error } = await dbOf(ctx).from("suite_records").select("reference,status").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").eq("employee_id", me.id).eq("data->>sourceAttendanceId", completed.id).maybeSingle();
+  // Clock-out is already committed. A failed follow-up read must not invite a second booking off.
+  return { ...recordPayload(completed), timesheet: error ? null : timesheet, timesheetReviewRequired: !timesheet || !!error };
 }
 
 const generateInput = z.object({ periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), employeeId: uuid.optional() });
@@ -97,19 +100,26 @@ async function generateTimesheets(ctx: Context, raw: unknown) {
     if (!row.employee_id || day < input.periodStart || day > input.periodEnd) continue;
     byPerson.set(row.employee_id, [...(byPerson.get(row.employee_id) ?? []), row]);
   }
-  const { data: existing } = await db.from("suite_records").select("employee_id, data, status").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").in("status", ["submitted", "approved"]).limit(5000);
-  const covered = new Set(((existing ?? []) as { employee_id: string; data: Record<string, unknown> }[]).filter((row) => row.data.periodStart === input.periodStart && row.data.periodEnd === input.periodEnd).map((row) => row.employee_id));
+  const { data: existing, error: existingError } = await db.from("suite_records").select("employee_id, data, status").eq("organization_id", ctx.organization.id).eq("collection", "timesheets").limit(5000);
+  if (existingError) throw new HttpError(409, "Existing timesheets could not be checked. Retry before generating new ones.");
+  const sheets = (existing ?? []) as { employee_id: string; data: Record<string, unknown> }[];
   const { data: people } = await db.from("employees").select("id, contracted_hours, first_name, last_name").eq("organization_id", ctx.organization.id).in("id", [...byPerson.keys()].length ? [...byPerson.keys()] : ["00000000-0000-0000-0000-000000000000"]);
   const contracted = new Map(((people ?? []) as { id: string; contracted_hours: number | null }[]).map((person) => [person.id, person.contracted_hours === null ? null : Number(person.contracted_hours)]));
   const created: string[] = [], skipped: string[] = [];
   let incomplete = 0;
-  for (const [employeeId, entries] of byPerson) {
-    if (covered.has(employeeId)) { skipped.push(employeeId); continue; }
+  for (const [employeeId, allEntries] of byPerson) {
+    const existingSheets = sheets.filter((sheet) => sheet.employee_id === employeeId);
+    // Do not regenerate clock-outs that already have a timesheet. Old sheets with
+    // no source IDs are treated as covering their stated dates.
+    const entries = allEntries.filter((entry) => !existingSheets.some(({ data }) =>
+      data.sourceAttendanceId === entry.id || (Array.isArray(data.sourceAttendanceIds) && data.sourceAttendanceIds.includes(entry.id)) ||
+      (!data.sourceAttendanceId && !Array.isArray(data.sourceAttendanceIds) && String(data.periodStart) <= String(entry.data.date) && String(data.periodEnd) >= String(entry.data.date))));
+    if (!entries.length) { skipped.push(employeeId); continue; }
     const summary = summariseAttendance(entries.map((row) => row.data), { contractedHoursPerWeek: contracted.get(employeeId) ?? null, periodStart: input.periodStart, periodEnd: input.periodEnd });
     incomplete += summary.skipped;
     if (!summary.entries) continue;
     const refs = entries.map((row) => row.reference).sort().join(", ");
-    const row = await insertRecord(ctx, "timesheets", { employeeId, siteId: null, data: { periodStart: input.periodStart, periodEnd: input.periodEnd, hours: summary.hours, overtimeHours: summary.overtimeHours, notes: `Generated from ${summary.entries} attendance record${summary.entries === 1 ? "" : "s"}: ${refs}`.slice(0, 7900) }, note: "Generated from attendance" });
+    const row = await insertRecord(ctx, "timesheets", { employeeId, siteId: null, data: { periodStart: input.periodStart, periodEnd: input.periodEnd, hours: summary.hours, overtimeHours: summary.overtimeHours, sourceAttendanceIds: entries.map((entry) => entry.id), notes: `Generated from ${summary.entries} attendance record${summary.entries === 1 ? "" : "s"}: ${refs}`.slice(0, 7900) }, note: "Generated from attendance" });
     created.push(row.reference);
   }
   return { created, skipped: skipped.length, incomplete };

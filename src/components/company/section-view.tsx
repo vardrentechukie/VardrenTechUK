@@ -21,11 +21,20 @@ import { CandidateData } from "@/prototype/suite/candidate-data";
 import { moduleOf } from "@/lib/modules";
 import { useCompany } from "./context";
 import { LegacyHost } from "./legacy-host";
+import { OfficerRecordScreen } from "@/components/officer/record-screen";
 
 const collectionToNav = (app: App, collection: string, statuses?: string[]) => app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection && (!statuses || !entry.statuses || statuses.every((s) => entry.statuses!.includes(s)))) ?? app.nav.find((entry) => entry.kind === "collection" && entry.collection === collection);
 
 export function SectionView({ app, item }: { app: App; item: NavItem }) {
   const { data, go } = useCompany();
+  if (data.user.frontline) {
+    const screen = ({
+      "operations/incidents": "incidents", "operations/occurrence": "occurrence",
+      "operations/notebook": "notebook", "operations/statements": "forms",
+      "patrols/runs": "patrols", "communications/messages": "comms",
+    } as Record<string, string>)[`${app.id}/${item.id}`];
+    if (screen) return <OfficerRecordScreen root={screen} />;
+  }
   const goFor = (home: App): Go => (target) => {
     if (target.view) { const entry = home.nav.find((nav) => nav.kind === "view" && nav.view === target.view); if (entry) { go(home.id, entry.id); return; } }
     if (target.collection) { const entry = collectionToNav(home, target.collection, target.statuses); if (entry) { go(home.id, entry.id); return; } }

@@ -39,8 +39,8 @@ function check(error: { message: string } | null) {
 async function conflict(ctx: Context, collection: string, reference: string): Promise<never> {
   let remote: unknown=null;
   if (collection==="incidents") {
-    const {data}=await ctx.db.from("incidents").select("details,category,reported_by").eq("organization_id",ctx.organization.id).eq("reference",reference).maybeSingle();
-    if (data && ctx.settings.restrictedCategories.includes(data.category) && data.reported_by!==ctx.user.id && !can(ctx,"ops.supervise")) throw new HttpError(403,"This incident is restricted.");
+    const {data}=await ctx.db.from("incidents").select("details,category,reported_by,site_id").eq("organization_id",ctx.organization.id).eq("reference",reference).maybeSingle();
+    if (data && ((ctx.frontline && (data.reported_by!==ctx.user.id || !ctx.sites.some((site)=>site.id===data.site_id))) || (ctx.settings.restrictedCategories.includes(data.category) && data.reported_by!==ctx.user.id && !can(ctx,"ops.supervise")))) throw new HttpError(403,"This incident is restricted.");
     remote=data?.details??null;
   } else {
     const {data}=await ctx.db.from("operational_records").select("payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type",collection).eq("reference",reference).maybeSingle();
@@ -54,7 +54,7 @@ export async function incidentList(ctx: Context) {
   if(ctx.settings.disabledApps.includes("incidents"))return [];
   const { data, error } = await ctx.db.from("incidents").select("details, category, reported_by, site_id").eq("organization_id", ctx.organization.id).order("created_at", { ascending: false }).limit(1000);
   check(error);
-  return (data ?? []).filter((item)=>ctx.sites.some((site)=>site.id===item.site_id)).filter((item) => !ctx.settings.restrictedCategories.includes(item.category) || item.reported_by === ctx.user.id || can(ctx, "ops.supervise")).map((item) => item.details as Incident);
+  return (data ?? []).filter((item)=>ctx.sites.some((site)=>site.id===item.site_id)).filter((item)=>!ctx.frontline||item.reported_by===ctx.user.id).filter((item) => !ctx.settings.restrictedCategories.includes(item.category) || item.reported_by === ctx.user.id || can(ctx, "ops.supervise")).map((item) => item.details as Incident);
 }
 
 /** Earlier versions of an incident or notebook entry, newest first, for people who may read the record as it stands. */
@@ -64,7 +64,7 @@ export async function recordRevisions(ctx: Context, input: unknown) {
     if(ctx.settings.disabledApps.includes("incidents"))throw new HttpError(403,"Incident management is disabled.");
     const {data:row,error}=await ctx.db.from("incidents").select("id,category,reported_by,site_id").eq("organization_id",ctx.organization.id).eq("reference",body.reference).maybeSingle();
     check(error);
-    if(!row||!ctx.sites.some((site)=>site.id===row.site_id)||(ctx.settings.restrictedCategories.includes(row.category)&&row.reported_by!==ctx.user.id&&!can(ctx,"ops.supervise")))throw new HttpError(404,"Incident not found.");
+    if(!row||(ctx.frontline&&row.reported_by!==ctx.user.id)||!ctx.sites.some((site)=>site.id===row.site_id)||(ctx.settings.restrictedCategories.includes(row.category)&&row.reported_by!==ctx.user.id&&!can(ctx,"ops.supervise")))throw new HttpError(404,"Incident not found.");
   }else{
     const {data:row,error}=await ctx.db.from("operational_records").select("id,payload,created_by").eq("organization_id",ctx.organization.id).eq("record_type","notebook").eq("reference",body.reference).maybeSingle();
     check(error);
@@ -276,6 +276,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       return data;
     }
     case "links.add": {
+      if(ctx.frontline)throw new HttpError(403,"Record graph access is reserved for supervisors.");
       requireCapability(ctx,"ops.core");
       const body=z.object({from:z.string().max(60),to:z.string().max(60),relation:z.string().regex(/^[a-z-]{2,40}$/).default("related")}).parse(input);
       if(!looseReferencePattern.test(body.from)||!looseReferencePattern.test(body.to))throw new HttpError(400,"Both records need a valid Vardren reference.");
@@ -289,6 +290,7 @@ export async function workspaceAction(headers: Headers, action: string, input: u
       return {ok:true};
     }
     case "links.list": {
+      if(ctx.frontline)throw new HttpError(403,"Record graph access is reserved for supervisors.");
       requireCapability(ctx,"ops.core");
       const body=z.object({reference:z.string().max(60)}).parse(input);
       if(!looseReferencePattern.test(body.reference))throw new HttpError(400,"Enter a valid Vardren reference.");

@@ -17,7 +17,7 @@ export function CompanyProvider({ data, platformAdmin, children }: { data: Suite
   const router = useRouter();
   const [newKey, setNewKey] = React.useState(0);
   // The server chose this organisation from the validated session. Client calls use the same one, even if another tab switched company.
-  React.useEffect(() => { sessionStorage.setItem(SELECTION_KEY, data.organization.id); }, [data.organization.id]);
+  React.useLayoutEffect(() => { sessionStorage.setItem(SELECTION_KEY, data.organization.id); }, [data.organization.id]);
   const hrefFor = React.useCallback((rawApp: string | null, rawNav = "") => {
     const { app, nav } = rawApp && rawNav ? resolveNav(data.apps, rawApp, rawNav) : { app: rawApp, nav: rawNav };
     return companyPath((app as AppId | null) ?? null, nav || undefined);

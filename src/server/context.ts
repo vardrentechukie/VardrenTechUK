@@ -10,6 +10,7 @@ import { roles, theoRoleIds, type RoleId } from "@/config/roles";
 import { readSettings } from "./settings";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { isSessionLocked } from "./secure-access";
+import { isFrontlineAccount, frontlineCapabilities, frontlineOperationalRecordAllowed } from "@/domain/frontline-access";
 import { shouldTouchDevice } from "@/domain/device-seen";
 
 const defaults: Record<string, string[]> = {
@@ -60,6 +61,8 @@ export async function context(headers: Headers, organizationId?: string) {
   // Theo is limited to administrators, schedulers and payroll officers. This is derived on the server, so a saved role setting or a per-person grant cannot widen or remove it.
   capabilities=capabilities.filter((cap)=>cap!=="ai.theo");
   if(member.role==="admin"||theoRoleIds.includes(roleId))capabilities=[...capabilities,"ai.theo"];
+  const frontline=isFrontlineAccount(member.role,roleId);
+  if(frontline)capabilities=frontlineCapabilities(capabilities);
   const qualified=member.qualifications;
   const firstAid=qualified.some((item)=>["First Aid at Work","FREC 3","FREC 4","Registered Paramedic","Registered Nurse"].includes(item));
   const clinical=qualified.some((item)=>["FREC 4","Registered Paramedic","Registered Nurse"].includes(item));
@@ -89,10 +92,10 @@ export async function context(headers: Headers, organizationId?: string) {
     id: user.id, name: profile.full_name || user.name, collarNumber: profile.collar_number ?? "",
     siaLicence: profile.sia_licence ?? "", organisationId: organization.id,
     role: member.role as Officer["role"], capabilities,
-    roleId,qualifications:qualified,
+    roleId,qualifications:qualified,frontline,
   };
   // Tables whose group is switched on in VARDREN_DB_ISOLATION are read and written as vardren_app, limited by the database to this company.
-  return { db:scopedDatabase(db,organization.id),user,organization,officer,support:member.support_grant_id?{grantId:member.support_grant_id,until:member.support_until}:null,sites:(sites??[]).filter((site)=>member.role==="admin"||!member.site_ids.length||member.site_ids.includes(site.id)),capabilities,settings,roleId,sessionId:session.session.id };
+  return { db:scopedDatabase(db,organization.id),user,organization,officer,support:member.support_grant_id?{grantId:member.support_grant_id,until:member.support_until}:null,sites:(sites??[]).filter((site)=>member.role==="admin"||!member.site_ids.length||member.site_ids.includes(site.id)),capabilities,settings,roleId,frontline,sessionId:session.session.id };
 }
 export type Context = Awaited<ReturnType<typeof context>>;
 export const can = (ctx: Context, capability: string) => ctx.capabilities.includes(capability);
@@ -100,11 +103,12 @@ export const requireCapability = (ctx: Context, capability: string) => {
   if (!can(ctx, capability)) throw new HttpError(403, "Your account does not have permission for this operation.");
 };
 export const isSupervisor = (ctx: Context) => can(ctx, "ops.supervise");
-export const canApprove=(ctx:Context,workflow:"incident"|"intelligence"|"exclusion"|"clinical"|"evidence")=>(ctx.settings.approvals[workflow].includes(ctx.roleId)||(ctx.officer.role==="admin"&&workflow!=="clinical"))&&(workflow!=="clinical"||can(ctx,"medical.review"));
+export const canApprove=(ctx:Context,workflow:"incident"|"intelligence"|"exclusion"|"clinical"|"evidence")=>!ctx.frontline&&(ctx.settings.approvals[workflow].includes(ctx.roleId)||(ctx.officer.role==="admin"&&workflow!=="clinical"))&&(workflow!=="clinical"||can(ctx,"medical.review"));
 export const requireApproval=(ctx:Context,workflow:Parameters<typeof canApprove>[1])=>{if(!canApprove(ctx,workflow))throw new HttpError(403,"Your role is not assigned to this approval workflow.");};
 
 const ordinary = new Set(["notebook", "tasks", "briefings", "patrols", "occurrences", "messages", "notifications", "submissions", "sync", "evidenceLinks", "problems", "documents", "channels", "staff"]);
 export function canReadRecord(ctx: Context, type: string, payload: Record<string, unknown>, author: string) {
+  if(ctx.frontline&&!frontlineOperationalRecordAllowed(type,payload,author===ctx.user.id))return false;
   const modules:Record<string,string>={clinicalReports:"eprf",medical:"medical",records:"records",persons:"persons",vehicles:"vehicles",exclusions:"exclusions",intel:"intel",notebook:"notebook",tasks:"tasks",briefings:"briefings",patrols:"patrols",occurrences:"occurrence-book",messages:"comms",channels:"comms",documents:"documents",evidenceLinks:"evidence"};
   if(modules[type]&&ctx.settings.disabledApps.includes(modules[type]))return false;
   if(type==="submissions"&&(ctx.settings.forms[String(payload.templateId)]?.enabled===false||ctx.settings.disabledApps.includes(String(payload.templateId))))return false;
@@ -134,6 +138,7 @@ export function canReadRecord(ctx: Context, type: string, payload: Record<string
 }
 
 export function assertWrite(ctx: Context, type: string, payload: Record<string, unknown>, author: string) {
+  if (ctx.frontline && author !== ctx.user.id) throw new HttpError(403, "You can only change your own reports.");
   if (!canReadRecord(ctx, type, payload, author)) throw new HttpError(403, "This record is restricted.");
   if (["staff", "documents", "channels", "reviews"].includes(type) && !isSupervisor(ctx) && !can(ctx, "command") && !can(ctx,"admin")) throw new HttpError(403, "A supervisor must manage these records.");
   if (type === "intel") {
