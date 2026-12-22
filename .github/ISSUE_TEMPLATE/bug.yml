@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a reproducible issue in Vardren
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected area
+      options:
+        - Marketing site
+        - Admin / workforce portal
+        - Officer PWA
+        - Platform administration
+        - Shared API / database
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Use fictional data only. Do not include credentials, employee details, client records, or evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment, browser and device

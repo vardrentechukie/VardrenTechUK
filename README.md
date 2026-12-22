@@ -8,6 +8,10 @@ Vardren is a multi-tenant workforce management and security operations platform 
 
 Next.js (App Router) and React with strict TypeScript and Tailwind CSS. Supabase Postgres and private Storage for data, Better Auth for sign-in (application-owned, not Supabase Auth), Railway for hosting, Cerebras for Theo. Node.js 24.
 
+## Engineering workflow
+
+See [the branch, PR and release workflow](docs/engineering/git-workflow.md).
+
 ## Quick start
 
 ```bash
