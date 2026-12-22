@@ -39,3 +39,11 @@ test("the sign-in route answers every failure the same way and records the attem
   assert.match(route, /verifySameOrigin\(request\)/);
   assert.match(route, /countAttempt/);
 });
+
+test("the invitation route hands over to Identity Platform before touching the legacy tables, and accept is bound to the inviting company", () => {
+  const route = read("src/app/api/invitations/route.ts");
+  assert.ok(route.indexOf('authProvider()==="identity-platform"') < route.indexOf("getLocalAuth()"));
+  const invitation = read("src/server/identity/invitation.ts");
+  assert.match(invitation, /organizationId !== invite\.organization_id/);
+  assert.match(invitation, /ensureCompanyTenant\(invite\.organization_id\)/);
+});

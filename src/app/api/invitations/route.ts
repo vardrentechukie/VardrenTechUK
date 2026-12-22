@@ -8,6 +8,7 @@ import {getLocalAuth} from "@/lib/local-auth/server";
 import {clientIpForRateLimit} from "@/lib/local-auth/client-ip";
 import {countAttempt} from "@/server/rate-limit";
 import {APIError} from "better-auth/api";
+import {authProvider} from "@/lib/identity/config";
 export async function POST(request:Request){
   try{
     verifySameOrigin(request);
@@ -16,9 +17,10 @@ export async function POST(request:Request){
     const {data:invite,error}=await db.from("organization_invites").select("*").eq("token_hash",hash).maybeSingle();
     if(error)throw new Error("Invitation lookup failed");
     if(!invite||invite.accepted_at||invite.revoked_at||Date.parse(invite.expires_at)<=Date.now())throw new HttpError(404,"This invitation has expired or is unavailable.");
-    const {database:local,auth}=await getLocalAuth();
     const {data:org}=await db.from("organizations").select("name,suspended_at").eq("id",invite.organization_id).single();
     if(org?.suspended_at)throw new HttpError(403,"This company's workspace is suspended. Contact Vardren support.");
+    if(authProvider()==="identity-platform")return await (await import("@/server/identity/invitation")).handleIdentityInvitation(request,body,invite as never,{name:org?.name??null});
+    const {database:local,auth}=await getLocalAuth();
     const existing=await local.get('SELECT id FROM "user" WHERE lower(email)=?',[invite.email.toLowerCase()]);
     if(body.action==="view")return Response.json({result:{organization:org?.name??"Vardren",email:invite.email,role:invite.role_id,accountExists:!!existing}},{headers:{"Cache-Control":"no-store"}});
     if(body.action==="activate"){
