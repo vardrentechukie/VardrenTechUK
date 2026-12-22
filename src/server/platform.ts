@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { database } from "./database";
 import { HttpError, provisionIdentity, requireLocalUser } from "./auth-session";
+import { authProvider } from "@/lib/identity/config";
 import { isPlatformAdmin, platformAdminEmails, platformAdminUserIds } from "@/lib/local-auth/platform-admins";
 import { requireStepUp } from "./secure-access";
 import { isCompanyAddress } from "@/domain/tenant-address";
@@ -370,6 +371,9 @@ export async function platformAction(headers: Headers, action: string, input: un
       if (error?.code === "23505") throw new HttpError(409, "That company already exists.", { code: "DUPLICATE_COMPANY" });
       if (error || !id) throw new Error("The company could not be created.");
       const created = { id, name: displayName(details), slug: body.slug };
+      // With Identity Platform as the provider the company gets its sign-in tenant now. If Google is unreachable the company still
+      // exists and the tenant is created when the owner activates, so onboarding never half-fails.
+      if (authProvider() === "identity-platform") await (await import("./identity/provision")).ensureCompanyTenant(id).catch((error) => console.error(`[identity] Tenant for the new company could not be created yet: ${error instanceof Error ? error.message : "unknown"}`));
       const invite = token && body.ownerEmail ? await deliverOwnerInvite(db, { company: created, email: body.ownerEmail, name: details.contactName, token, expires }) : null;
       return { company: created, invite };
     }
