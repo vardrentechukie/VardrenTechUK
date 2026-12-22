@@ -3,6 +3,16 @@ import { trustedOrigins } from "@/lib/local-auth/origins";
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { database } from "./database";
 import { temporaryPasswordExpired } from "@/domain/temp-password";
+import { authProvider } from "@/lib/identity/config";
+
+/** What the rest of the server needs to know about the signed-in person, whichever provider authenticated them. */
+export type LocalSession = {
+  user: { id: string; name: string; email: string; twoFactorEnabled?: boolean | null; updatedAt: Date; [key: string]: unknown };
+  session: { id: string; createdAt: Date; [key: string]: unknown };
+  /** Set only for Identity Platform sessions: the company the session is bound to (null for staff). */
+  organizationId?: string | null;
+  provider: "better-auth" | "identity-platform";
+};
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public details?: unknown) { super(message); }
@@ -13,7 +23,9 @@ export class HttpError extends Error {
  * must work before they choose their own (changing it, the device PIN and the pending-records check), which pass
  * allowTemporaryPassword.
  */
-export async function requireLocalUser(headers: Headers, options: { allowTemporaryPassword?: boolean } = {}) {
+export async function requireLocalUser(headers: Headers, options: { allowTemporaryPassword?: boolean } = {}): Promise<LocalSession> {
+  // Identity Platform sessions have no temporary passwords: people choose their own when they activate their invitation.
+  if (authProvider() === "identity-platform") return (await import("./identity/request")).identitySession(headers);
   const { auth, database: local } = await getLocalAuth();
   const session = await auth.api.getSession({ headers });
   if (!session) throw new HttpError(401, "Sign in to Vardren.");
@@ -24,7 +36,7 @@ export async function requireLocalUser(headers: Headers, options: { allowTempora
       throw new HttpError(403, "Choose your own password to continue.", { code: "PASSWORD_CHANGE_REQUIRED" });
     }
   }
-  return session;
+  return { ...session, organizationId: null, provider: "better-auth" } as unknown as LocalSession;
 }
 
 export async function provisionIdentity(user: { id: string; name: string }) {
