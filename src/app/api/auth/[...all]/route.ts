@@ -1,8 +1,11 @@
 import { getLocalAuth } from "@/lib/local-auth/server";
 import { describeAuthFailure, userFacingAuthError } from "@/lib/local-auth/diagnose";
+import { authProvider } from "@/lib/identity/config";
 import { authPathOf, isRegistrationPath, registrationClosedMessage } from "@/lib/local-auth/registration";
 
 async function handle(request: Request) {
+  // Once Identity Platform is the provider, the legacy sign-in endpoints no longer exist.
+  if (authProvider() === "identity-platform") return Response.json({ message: "Not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
   // Public registration is closed. Refuse before the authentication system is even started, whatever its state.
   if (isRegistrationPath(authPathOf(new URL(request.url).pathname))) return Response.json({ message: registrationClosedMessage, code: "REGISTRATION_CLOSED" }, { status: 403, headers: { "Cache-Control": "no-store" } });
   let auth: Awaited<ReturnType<typeof getLocalAuth>>["auth"];

@@ -21,13 +21,14 @@ const defaults: Record<string, string[]> = {
 };
 
 export async function organizations(headers: Headers) {
-  const { user } = await requireLocalUser(headers);
+  const { user, organizationId: sessionOrganization, provider } = await requireLocalUser(headers);
   await provisionIdentity(user);
   const db = database();
   const { data: allMembers, error } = await db.from("organization_members").select("organization_id, support_until").eq("user_id", user.id).eq("disabled",false);
   if (error) throw new Error("Could not load your organizations.");
   // A support session that has run out is gone, even before anyone tidies the row up.
-  const members = (allMembers ?? []).filter((member) => !member.support_until || Date.parse(member.support_until) > Date.now());
+  // An Identity Platform session belongs to one company's tenant and can never open another company, whatever memberships exist.
+  const members = (allMembers ?? []).filter((member) => (!member.support_until || Date.parse(member.support_until) > Date.now()) && (provider !== "identity-platform" || member.organization_id === sessionOrganization));
   if (!members.length) return [];
   const { data, error: organizationError } = await db.from("organizations").select("id, name, slug, suspended_at").in("id", members.map((member) => member.organization_id)).order("name");
   if (organizationError) throw new Error("Could not load your organizations.");
@@ -75,14 +76,14 @@ export async function context(headers: Headers, organizationId?: string) {
   const device=deviceRow?{seen_at:Number(deviceRow.seen_at),revoked_at:deviceRow.revoked_at==null?null:Number(deviceRow.revoked_at)}:undefined;
   const now=Date.now();
   if((user.twoFactorEnabled&&new Date(user.updatedAt).getTime()>new Date(session.session.createdAt).getTime())||device?.revoked_at||now-new Date(session.session.createdAt).getTime()>settings.security.sessionHours*3600000){
-    await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
+    if(session.provider!=="identity-platform")await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
     throw new HttpError(401,"Your session has expired or was revoked. Sign in again.");
   }
   // Idle: a person with a PIN is locked, not signed out, so the app is exactly where they left it after the PIN. Anyone without a PIN is signed out as before.
   if(device&&now-device.seen_at>settings.security.idleMinutes*60000){
     const pin=await local.get("SELECT 1 AS x FROM vardren_pins WHERE user_id=?",[user.id]);
     if(!pin){
-      await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
+      if(session.provider!=="identity-platform")await local.run('DELETE FROM "session" WHERE id::text=?',[session.session.id]);
       throw new HttpError(401,"Your session has expired or was revoked. Sign in again.");
     }
     await local.run("INSERT INTO vardren_session_locks(session_id,user_id,locked_at) VALUES(?,?,?) ON CONFLICT(session_id) DO NOTHING",[session.session.id,user.id,now]);
